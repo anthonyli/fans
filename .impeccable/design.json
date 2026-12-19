@@ -1,0 +1,263 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T04:40:20.774Z",
+  "title": "Design System: ORIGIN 初代同行者",
+  "extensions": {
+    "colorMeta": {
+      "gold": {
+        "displayName": "香槟金",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0280 75.17)",
+          "oklch(26% 0.0456 75.17)",
+          "oklch(38% 0.0596 75.17)",
+          "oklch(49% 0.0701 75.17)",
+          "oklch(61% 0.0701 75.17)",
+          "oklch(72% 0.0666 75.17)",
+          "oklch(84% 0.0491 75.17)",
+          "oklch(95% 0.0210 75.17)"
+        ]
+      },
+      "selected": {
+        "displayName": "已选浅金",
+        "role": "primary",
+        "tonalRamp": [
+          "oklch(15% 0.0247 80.57)",
+          "oklch(26% 0.0402 80.57)",
+          "oklch(38% 0.0525 80.57)",
+          "oklch(49% 0.0618 80.57)",
+          "oklch(61% 0.0618 80.57)",
+          "oklch(72% 0.0587 80.57)",
+          "oklch(84% 0.0433 80.57)",
+          "oklch(95% 0.0185 80.57)"
+        ]
+      },
+      "error": {
+        "displayName": "提示杏",
+        "role": "error",
+        "tonalRamp": [
+          "oklch(15% 0.0291 43.02)",
+          "oklch(26% 0.0472 43.02)",
+          "oklch(38% 0.0617 43.02)",
+          "oklch(49% 0.0726 43.02)",
+          "oklch(61% 0.0726 43.02)",
+          "oklch(72% 0.0690 43.02)",
+          "oklch(84% 0.0509 43.02)",
+          "oklch(95% 0.0218 43.02)"
+        ]
+      },
+      "ink": {
+        "displayName": "墨黑",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0018 264.44)",
+          "oklch(26% 0.0029 264.44)",
+          "oklch(38% 0.0038 264.44)",
+          "oklch(49% 0.0045 264.44)",
+          "oklch(61% 0.0045 264.44)",
+          "oklch(72% 0.0043 264.44)",
+          "oklch(84% 0.0032 264.44)",
+          "oklch(95% 0.0014 264.44)"
+        ]
+      },
+      "paper": {
+        "displayName": "暖白",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0105 82.39)",
+          "oklch(26% 0.0170 82.39)",
+          "oklch(38% 0.0223 82.39)",
+          "oklch(49% 0.0262 82.39)",
+          "oklch(61% 0.0262 82.39)",
+          "oklch(72% 0.0249 82.39)",
+          "oklch(84% 0.0183 82.39)",
+          "oklch(95% 0.0079 82.39)"
+        ]
+      },
+      "muted": {
+        "displayName": "暖灰",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0054 86.85)",
+          "oklch(26% 0.0088 86.85)",
+          "oklch(38% 0.0114 86.85)",
+          "oklch(49% 0.0135 86.85)",
+          "oklch(61% 0.0135 86.85)",
+          "oklch(72% 0.0128 86.85)",
+          "oklch(84% 0.0094 86.85)",
+          "oklch(95% 0.0040 86.85)"
+        ]
+      },
+      "line": {
+        "displayName": "金色分隔线",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0310 81.41)",
+          "oklch(26% 0.0503 81.41)",
+          "oklch(38% 0.0658 81.41)",
+          "oklch(49% 0.0774 81.41)",
+          "oklch(61% 0.0774 81.41)",
+          "oklch(72% 0.0735 81.41)",
+          "oklch(84% 0.0542 81.41)",
+          "oklch(95% 0.0232 81.41)"
+        ]
+      },
+      "field": {
+        "displayName": "输入框底色",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0016 286.07)",
+          "oklch(26% 0.0025 286.07)",
+          "oklch(38% 0.0033 286.07)",
+          "oklch(49% 0.0039 286.07)",
+          "oklch(61% 0.0039 286.07)",
+          "oklch(72% 0.0037 286.07)",
+          "oklch(84% 0.0027 286.07)",
+          "oklch(95% 0.0012 286.07)"
+        ]
+      },
+      "button-ink": {
+        "displayName": "按钮深棕",
+        "role": "neutral",
+        "tonalRamp": [
+          "oklch(15% 0.0101 63.32)",
+          "oklch(26% 0.0163 63.32)",
+          "oklch(38% 0.0214 63.32)",
+          "oklch(49% 0.0251 63.32)",
+          "oklch(61% 0.0251 63.32)",
+          "oklch(72% 0.0239 63.32)",
+          "oklch(84% 0.0176 63.32)",
+          "oklch(95% 0.0075 63.32)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "题字",
+        "purpose": "邀请主标题"
+      },
+      "headline": {
+        "displayName": "步骤标题",
+        "purpose": "选号与登记"
+      },
+      "body": {
+        "displayName": "正文",
+        "purpose": "操作和说明"
+      },
+      "label": {
+        "displayName": "注释",
+        "purpose": "补充提示"
+      }
+    },
+    "shadows": [
+      {
+        "name": "button-primary",
+        "value": "inset 0 1px 0 #fff4debb,0 10px 30px #0003",
+        "purpose": "主按钮亮边与柔影。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "enter",
+        "value": "enter .5s cubic-bezier(.2,.85,.35,1)",
+        "purpose": "切换步骤。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "365px"
+      },
+      {
+        "name": "compact-brand",
+        "value": "370px"
+      },
+      {
+        "name": "compact-nav",
+        "value": "460px"
+      },
+      {
+        "name": "single-column",
+        "value": "820px"
+      },
+      {
+        "name": "narrow-desktop",
+        "value": "1100px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "预览入口",
+      "refersTo": "button-hero",
+      "kind": "button",
+      "description": "邀请页的主操作。",
+      "html": "<button type=\"button\" class=\"ds-button-hero\">预览专属编号<svg width=\"23\" height=\"23\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.45\"><path d=\"M5 12h14m-7-7 7 7-7 7\"/></svg></button>",
+      "css": ".ds-button-hero{font:500 15px/1.7 Manrope, \"PingFang SC\", \"Microsoft YaHei\", sans-serif;color:var(--paper,#f5ebd9);background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:color .2s,background .2s,border-color .2s,transform .3s;text-decoration:none;border-radius:8px;min-height:49px;padding:11px 23px;background:linear-gradient(117deg,#b38e5e -30%,#f7e5c1 39%,#cfaa75 107%);color:#251a10;letter-spacing:.045em;font-weight:600;box-shadow:inset 0 1px 0 #fff4debb,0 10px 30px #0003;min-width:240px;min-height:60px;justify-content:space-between;letter-spacing:.16em;padding:0 27px;font-size:16px;border-radius:7px}.ds-button-hero:hover:not(:disabled){transform:translateY(-2px);color:#251a10;filter:brightness(1.08)}.ds-button-hero:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}.ds-button-hero:disabled{opacity:.46;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-hero{transition:none}}"
+    },
+    {
+      "name": "主按钮",
+      "refersTo": "button-primary",
+      "kind": "button",
+      "description": "提交当前步骤。",
+      "html": "<button type=\"button\" class=\"ds-button-primary\">下一步</button>",
+      "css": ".ds-button-primary{font:500 15px/1.7 Manrope, \"PingFang SC\", \"Microsoft YaHei\", sans-serif;color:var(--paper,#f5ebd9);background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:color .2s,background .2s,border-color .2s,transform .3s;text-decoration:none;border-radius:8px;min-height:49px;padding:11px 23px;background:linear-gradient(117deg,#b38e5e -30%,#f7e5c1 39%,#cfaa75 107%);color:#251a10;letter-spacing:.045em;font-weight:600;box-shadow:inset 0 1px 0 #fff4debb,0 10px 30px #0003}.ds-button-primary:hover:not(:disabled){transform:translateY(-2px);color:#251a10;filter:brightness(1.08)}.ds-button-primary:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}.ds-button-primary:disabled{opacity:.46;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-primary{transition:none}}"
+    },
+    {
+      "name": "描边按钮",
+      "refersTo": "button-outline",
+      "kind": "button",
+      "description": "次要操作。",
+      "html": "<button type=\"button\" class=\"ds-button-outline\">随机</button>",
+      "css": ".ds-button-outline{font:500 15px/1.7 Manrope, \"PingFang SC\", \"Microsoft YaHei\", sans-serif;color:var(--paper,#f5ebd9);background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:color .2s,background .2s,border-color .2s,transform .3s;text-decoration:none;border-radius:8px;border:1px solid #e7cea448;padding:9px 18px;min-height:48px;color:#e4cfac}.ds-button-outline:hover:not(:disabled){background:#f8d99e0e;border-color:#d5b57e;color:var(--gold,#e5c497)}.ds-button-outline:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}.ds-button-outline:disabled{opacity:.46;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-button-outline{transition:none}}"
+    },
+    {
+      "name": "号码搜索",
+      "refersTo": "input",
+      "kind": "input",
+      "description": "输入幸运数字。",
+      "html": "<input class=\"ds-input\" type=\"text\" inputmode=\"numeric\" aria-label=\"幸运数字\" placeholder=\"输入幸运数字\">",
+      "css": ".ds-input{font:500 15px/1.7 Manrope, \"PingFang SC\", \"Microsoft YaHei\", sans-serif;color:var(--paper,#f5ebd9);background:none;border:0;padding:0;display:block;width:100%;min-width:0;padding:11px 14px;background:#19191beb;border:1px solid #a89a824f;border-radius:8px;caret-color:var(--gold,#e5c497)}.ds-input:hover:not(:disabled){cursor:text}.ds-input:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}.ds-input:disabled{opacity:.46;cursor:not-allowed}.ds-input::placeholder{color:#99958f}@media(prefers-reduced-motion:reduce){.ds-input{transition:none}}"
+    },
+    {
+      "name": "号码格",
+      "refersTo": "number",
+      "kind": "chip",
+      "description": "从左至右为可选、已选和不可选。",
+      "html": "<div class=\"ds-grid\"><button type=\"button\" class=\"ds-number\">0519</button><button aria-pressed=\"true\" type=\"button\" class=\"ds-number\">0520</button><button disabled type=\"button\" class=\"ds-number\">0521</button></div>",
+      "css": ".ds-number{font:500 15px/1.7 Manrope, \"PingFang SC\", \"Microsoft YaHei\", sans-serif;color:var(--paper,#f5ebd9);background:none;border:0;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:color .2s,background .2s,border-color .2s,transform .3s;text-decoration:none;min-height:44px;font-size:15px;letter-spacing:.04em;border:1px solid #e7cea42a;background:#181819db;border-radius:6px}.ds-number:hover:not(:disabled){color:var(--gold,#e5c497)}.ds-number:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}.ds-number:disabled{opacity:.46;cursor:not-allowed}.ds-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.ds-number[aria-pressed=\"true\"],.ds-number[aria-pressed=\"true\"]:hover:not(:disabled){background:#ebd2a8;color:#16120b}.ds-number:disabled{text-decoration:line-through}@media(prefers-reduced-motion:reduce){.ds-number{transition:none}}"
+    },
+    {
+      "name": "页头导航",
+      "refersTo": "nav",
+      "kind": "nav",
+      "description": "计划说明与收益查询。",
+      "html": "<nav class=\"ds-nav\"><button type=\"button\">计划说明</button><button type=\"button\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.45\"><path d=\"M3 7V5a2 2 0 0 1 2-2h2m10 0h2a2 2 0 0 1 2 2v2M3 17v2a2 2 0 0 0 2 2h2m10 0h2a2 2 0 0 0 2-2v-2M7 12h10\"/></svg>我的收益</button></nav>",
+      "css": ".ds-nav{font:500 15px/1.7 Manrope, \"PingFang SC\", \"Microsoft YaHei\", sans-serif;color:var(--paper,#f5ebd9);background:none;border:0;padding:0;display:flex;align-items:center;gap:36px;font-size:14px;letter-spacing:.08em}.ds-nav:hover:not(:disabled){cursor:default}.ds-nav:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}.ds-nav:disabled{opacity:.46;cursor:not-allowed}.ds-nav button{display:inline-flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:color .2s,background .2s,border-color .2s,transform .3s;text-decoration:none;font:inherit;background:none;padding:0;border:0;letter-spacing:inherit;color:#ccc6bc;min-height:44px}.ds-nav button:last-child{border:1px solid #bba17966;border-radius:30px;color:#ecd3ab;padding:9px 21px}.ds-nav button:hover{color:var(--gold,#e5c497)}.ds-nav button:last-child:hover{background:#f8d99e0e;border-color:#d5b57e}.ds-nav button:focus-visible{outline:2px solid var(--gold,#e5c497);outline-offset:5px}@media(prefers-reduced-motion:reduce){.ds-nav button{transition:none}}@media(prefers-reduced-motion:reduce){.ds-nav{transition:none}}@media(max-width:820px){.ds-nav{gap:18px;font-size:13px;letter-spacing:0}.ds-nav button:last-child{border:none;padding:0;gap:6px}}@media(max-width:460px){.ds-nav{gap:13px;font-size:12px}.ds-nav svg{display:none}}@media(max-width:370px){.ds-nav{gap:9px}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "刻着你编号的黑钛收藏卡",
+    "overview": "八向星、同心刻度和玑镂花纹围住金属卡芯。转动卡片，光线沿金边移动，四位编号始终是卡面的一部分。\n\n选号、核验和账单保持平面排版。留出足够的空白，让人能看清编号、金额和操作结果。",
+    "keyCharacteristics": [
+      "黑钛卡面配暖金刻线",
+      "宋体题字与等宽数字",
+      "选号后立即预览卡面"
+    ],
+    "rules": [
+      {
+        "name": "The 选号反馈 Rule",
+        "body": "已选号码用浅金底深色字，不能选的号码降低亮度并加删除线。",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do 保留编号前导零，让号码格和卡面显示一致。",
+      "Do 在卡片下方保留明确的翻面操作。"
+    ],
+    "donts": [
+      "Don't 在可分享的卡面上展示联系方式、金额或转账记录。",
+      "Don't 把卡面花纹铺到表单和账单文字下方。"
+    ]
+  }
+}
