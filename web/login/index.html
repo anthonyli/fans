@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>创作者验证 · ORIGIN</title>
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f5ebd9;background:radial-gradient(ellipse at top,#251f19,transparent 60%),#0d0e10;min-height:100svh;display:grid;place-items:center;font:15px/1.75 system-ui,sans-serif}
+main{width:min(390px,86%);padding:44px 0}a{color:#e5c497;text-decoration:none;font:20px Georgia,serif;letter-spacing:.24em}
+h1{font:400 35px "Songti SC",serif;margin:38px 0 12px}p{color:#beb6aa;margin:0 0 28px;font-size:14px}label{display:block;margin-bottom:8px}
+input,button{font:inherit;width:100%;border:1px solid #75624a;padding:12px 14px;border-radius:8px}input{background:#161516;color:inherit}button{color:#241911;background:linear-gradient(120deg,#fae4bd,#d1ac78);cursor:pointer;margin-top:16px;font-weight:600}button:disabled{opacity:.6}
+:focus-visible{outline:2px solid #e5c497;outline-offset:4px}#error{margin:10px 0 0;color:#ffc6af}#error:empty{display:none}small{display:block;margin-top:16px;color:#afa89f}
+</style>
+<main>
+<a href="/" aria-label="返回粉丝首页">✧ ORIGIN</a>
+<h1>创作者验证</h1>
+<p>仅限创作者本人进入管理后台。</p>
+<form id="auth" method="post" autocomplete="off">
+<label for="key">管理员密钥</label>
+<input type="password" id="key" autocomplete="off" placeholder="粘贴管理员密钥" required maxlength="512">
+<p role="alert" id="error"></p>
+<button>进入后台</button>
+</form>
+<small>登录有效期为 30 分钟。请勿在共用设备上保存密钥。</small>
+</main>
+<script src="/login.js"></script>
+</html>

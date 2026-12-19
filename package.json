@@ -2,12 +2,18 @@
   "name": "fans",
   "type": "module",
   "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anthonyli/fans.git"
+  },
   "scripts": {
+    "admin:copy": "node scripts/admin-copy.js",
     "predev": "npm run build && wrangler d1 migrations apply DB --local",
     "dev": "wrangler dev --local --ip 127.0.0.1 --port 8792",
-    "db": "node db.js",
-    "test": "node --test privacy.test.js",
-    "build": "tsc && vite build && node prepare-local.js"
+    "db": "node scripts/db.js",
+    "test": "node --test tests/*.test.js",
+    "build": "tsc && vite build && node scripts/prepare-local.js"
   },
   "devDependencies": {
     "@types/react": "^19.3.4",

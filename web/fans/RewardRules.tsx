@@ -1,0 +1,55 @@
+import {useEffect, useRef} from 'react'
+import {ArrowUp} from 'lucide-react'
+import {ranks} from '../shared/editions'
+import {shares} from '../shared/groups'
+import './rules.css'
+
+declare const __PROMOTION_TENTHS__:number
+const promoted=(weight:number)=>weight*__PROMOTION_TENTHS__/10
+const example=ranks[2]
+const weight=promoted(example.weight)
+const totalWeight=10000
+
+export function RewardRules(){
+ const section=useRef<HTMLElement>(null)
+ useEffect(()=>{
+   if(location.hash==='#rules')section.current?.scrollIntoView()
+ },[])
+ return <section id="rules" className="rules" ref={section} aria-labelledby="rule-title" tabIndex={-1}>
+  <div className="rule-heading">
+   <h2 id="rule-title">分红收益规则</h2>
+   <button onClick={()=>{document.querySelector<HTMLElement>('.brand')?.focus({preventScroll:true});window.scrollTo(0,0)}}>回到顶部<ArrowUp/></button>
+  </div>
+  <div className="rule-body">
+   <div className="example">
+    <h3>保留基础份额，荣誉与专享可以叠加</h3>
+    <p>假设全年可分配净收益为 100 万元，拿出 30 万元分红。基础按 1,000 席计算，其他人晋升不会改变你的基础份额。</p>
+    <div className="pool-example">
+     <div>基础 · {shares.base}%<strong>6 万元</strong></div>
+     <div>荣誉 · {shares.honor}%<strong>12 万元</strong></div>
+     <div>专享 · {shares.seat}%<strong>12 万元</strong></div>
+    </div>
+    <div className="calculation">
+     <p>每席基础 60 元。受邀成员和晋升粉丝再按权重分荣誉池。以晋升{example.name}为例，权重为 {weight}，若荣誉总权重为 10,000，合计可得</p>
+     <div>60 + 120,000 × {weight} ÷ 10,000 = <strong>{60+120000*weight/totalWeight} 元</strong></div>
+    </div>
+    <p className="rule-note">以上仅为示例。每年按实际收益和当年确定的比例结算，不承诺固定收益。</p>
+   </div>
+   <div className="weights">
+    <h3>六境荣誉权重</h3>
+    <table aria-label="各境界的贡献门槛与分红权重">
+     <thead><tr><th scope="col">境界</th><th scope="col">累计贡献</th><th scope="col">全额权重</th><th scope="col">晋升权重</th></tr></thead>
+     <tbody>{ranks.map(({name,min,weight})=><tr key={name}>
+      <th scope="row">{name}</th><td>{min} 分起</td><td>{weight}</td><td>{min?promoted(weight):'—'}</td>
+     </tr>)}</tbody>
+    </table>
+    <p className="rule-note">普通粉丝从凝气开始，核验后即可领基础份额。累计满 {ranks[1].min} 分升到{ranks[1].name}，开始参与荣誉分红。受邀人从初始境界起参与。六境不限人数，按实际荣誉权重分配。</p>
+   </div>
+  </div>
+  <dl>
+   <div><dt>受邀专享与备用奖池</dt><dd>专享仅限直接受邀者。上限 30 席，每席 4,000 元，若只有 10 人符合条件，余下 8 万元进备用奖池。基础空席、无人可分的荣誉预算和尾差也入池。</dd></div>
+   <div><dt>晋升按 {__PROMOTION_TENTHS__} 折计算</dt><dd>反馈问题经审核后可永久积累贡献。直接授予按全额，晋升仅荣誉权重打折。特殊贡献可在「我的收益」申请当前境界免折扣。</dd></div>
+   <div><dt>取关即放弃收益</dt><dd>仅已核验且仍在关注的成员参与当年分红。结算后凭查询密码查看金额，我会单独联系你核对并转账。</dd></div>
+  </dl>
+ </section>
+}

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最早的 1000 人 · 贡献回馈试算</title>
+<link rel="icon" href="../fans/public/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="../fans/public/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="apple-touch-icon" href="../fans/public/apple-touch-icon.png" sizes="180x180">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#203831;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1060px,92%);margin:auto;padding:30px 0 48px}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{border-bottom:1px solid #cccec4;padding-bottom:19px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.05em}
+.mark{background:#164739;color:#e2edaf;display:inline-grid;place-items:center;width:33px;height:33px;border-radius:50%;font:italic bold 22px Georgia}
+small,footer,p{color:#61736c;font-size:13px}h1,h2,p{margin:0}h1{font:600 clamp(30px,4.3vw,52px)/1.2 "Songti SC",serif;letter-spacing:-.02em;margin:32px 0 10px}
+h1 em{font:italic 1.12em Georgia;color:#28684d}
+.sub{font-size:16px;margin-bottom:26px}h2{font-size:17px}
+.grid{display:grid;grid-template-columns:1.08fr 1fr;gap:24px}
+.panel,.ticket,.summary{padding:26px 28px;border-radius:18px}
+.panel,.summary{background:#fffefa;border:1px solid #dedfd5}
+button{cursor:pointer;border:1px solid #c6d1c6;background:transparent;color:#315648;font:inherit;font-size:13px;border-radius:22px;padding:5px 13px}
+button:hover{background:#edf3e7}
+label{display:block;font-size:14px;font-weight:500;margin-top:16px}
+input,select{font:inherit;color:inherit;background:#fafaf6;border:1px solid #d7ddd4;border-radius:9px;width:100%;min-width:0;padding:10px 12px;margin-top:6px}
+input:focus,select:focus,button:focus-visible{outline:2px solid #4c876b;outline-offset:2px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+hr{border:0;border-top:1px solid #e1e3da;margin:22px 0}
+.ticket{background:#103d34;color:white;overflow:hidden;position:relative;isolation:isolate;min-height:240px;display:flex;flex-direction:column;justify-content:space-between;gap:20px}
+.ticket:before{content:"";position:absolute;width:420px;height:420px;right:-155px;top:-100px;z-index:-1;background:repeating-radial-gradient(ellipse at center,transparent 0 6px,#c9edb42c 6.5px 7px);border-radius:50%;transform:skew(-22deg)}
+.ticket small{color:#d7e5d9}.ticket .row:last-child{border-top:1px dashed #ffffff60;padding-top:16px;flex-wrap:wrap}
+#serial{font:italic 42px Georgia;display:block;margin:2px 0 9px}
+#badge{border:1px solid #deeca675;display:inline-block;border-radius:30px;padding:3px 12px;font-size:13px;color:#e4f3b4;overflow-wrap:anywhere}
+#one{font:32px Georgia;color:#e6f9b2;overflow-wrap:anywhere}
+.summary{margin-top:16px}
+.line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:12px 0;font-size:14px}
+.line b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.line.total{border-top:1px solid #dedfd5;padding-top:12px;margin-bottom:0;font-weight:600}
+.total b{font-size:21px;color:#236547}
+#warning{color:#a03926;font-weight:500;margin-top:12px}
+footer{margin-top:19px;align-items:baseline;flex-wrap:wrap}
+@media(max-width:760px){main{padding-top:19px}.grid{grid-template-columns:1fr;gap:16px}.panel,.summary,.ticket{padding:21px}.sub{font-size:14px}.fields{gap:10px}header small{font-size:12px}.brand{font-size:14px}.line{font-size:13px}#one{font-size:26px}}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 22px}
+.metrics div{padding:14px 18px;background:#e4ebdf;border-radius:12px;overflow-wrap:anywhere}
+.metrics div:first-child{background:#d7edaa}
+.metrics b{display:block;font:600 clamp(20px,2vw,28px)/1.4 Georgia}
+.knobs{display:grid;grid-template-columns:2fr 1fr 1fr;gap:14px;margin-bottom:17px}
+.knobs label{margin:0}
+h2+ p{margin-top:4px}
+.samples{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}
+.samples button{padding:4px 10px}
+button[aria-pressed=true]{color:white;background:#205746;border-color:#205746}
+.scores{display:grid;grid-template-columns:1fr 68px 68px 60px;gap:9px;align-items:center;font-size:14px;margin-top:12px}
+.scores input{margin:0;text-align:center;padding:8px 2px;appearance:textfield}
+.scores input::-webkit-inner-spin-button{appearance:none}
+.scores b,.scores small:not(:first-child){text-align:center}
+.scores small{line-height:1.3}
+.scores b{overflow-wrap:anywhere}
+#badge:empty,[hidden]{display:none}
+#math,.line{overflow-wrap:anywhere}
+#notice{color:#934321}
+details{margin-top:16px;border-top:1px solid #dedfd5;padding-top:12px}
+summary{font-size:14px;cursor:pointer}
+#distribution{margin:12px 0;max-height:230px;overflow:auto}
+.group{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:5px;font-size:14px;padding:5px 0;text-align:right}
+.group span:first-child{text-align:left}
+@media(max-width:760px){.metrics{grid-template-columns:1fr 1fr;gap:8px}.metrics div{padding:10px 13px}.knobs{grid-template-columns:1fr 1fr;gap:10px}.knobs label:first-child{grid-column:1/-1}.scores{grid-template-columns:1fr 50px 50px 46px;gap:6px;font-size:13px}.scores small{font-size:12px}.fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.grid{grid-template-columns:minmax(0,1fr)}input,select{font-size:16px}.sub{margin-bottom:20px}}
+#quick{display:none}
+@media(max-width:760px){#quick{display:flex;background:#103d34;color:white;border-radius:10px;padding:10px 13px;position:sticky;bottom:10px;margin-top:14px;z-index:1;font-size:14px;overflow-wrap:anywhere}#quickPay{color:#e6f9b2}}
+.review{margin-top:16px;padding:22px 26px;border-radius:18px;border:1px solid #bed2ba;background:#edf3e7;overflow-wrap:anywhere}
+.review label{margin-top:12px}
+.review small{color:#405c4f}
+.review .row{flex-wrap:wrap}
+.review .tag{padding:3px 11px;border-radius:14px;color:#234c3e;background:#d6e6c9;font-size:13px}
+.review textarea{box-sizing:border-box;width:100%;border-radius:9px;border:1px solid #c6d1c6;background:#fffefa;font:inherit;color:inherit;padding:10px 12px;resize:vertical;display:block;margin:7px 0 12px}
+.review button{padding:7px 15px;background:#fffefa}
+.review .primary{background:#164739;color:white}
+.review button:disabled{opacity:.45;cursor:default}
+#history{max-height:160px;overflow:auto}
+#history p{margin-top:7px;white-space:pre-wrap}
+#rule,#preview,#statusText{margin-top:8px}
+#preview{font-weight:600;font-size:14px;color:#164739}
+#queue{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+#queue:empty{display:none}
+#reviewActions{border-top:1px solid #bed2ba;margin-top:14px;padding-top:12px}
+[hidden]{display:none!important}
+@media(max-width:760px){.review{padding:18px}.review textarea{font-size:16px}}
+</style>
+<main>
+<header><div class="brand"><span class="mark">1</span> ORIGIN</div><a href="http://127.0.0.1:8792/#income" style="color:inherit;font-size:14px">我的收益 →</a></header>
+<h1>致最早的 <em>1000</em> 人</h1>
+<p class="sub">基础 20% 按 1,000 席，荣誉 40% 按权重，专享 40% 按 30 席。空席结余进入备用奖池。</p>
+<form id="settings" autocomplete="off">
+<div class="knobs">
+<label>本年可分配净收益（元）<input id="income" type="number" min="0" max="10000000000" step=".01" required value="1000000"></label>
+<label>回馈比例（%）<input id="ratio" type="number" min="0" max="100" step=".01" required value="30"></label>
+<label>试算年数<input id="years" type="number" min="1" max="100" required value="10"></label>
+</div>
+<div class="metrics">
+<div><small>年度回馈预算</small><b id="pool"></b></div>
+<div><small>参与分配的成员</small><b id="active"></b></div>
+<div><small>荣誉总权重</small><b id="total"></b></div>
+<div><small>每份荣誉权重约合</small><b id="price"></b></div>
+</div>
+<p id="warning" role="alert"></p>
+<div class="grid">
+<section class="panel">
+<div class="row"><h2>成员贡献记录</h2><button type="reset">恢复示例</button></div>
+<p>试试为 #0037 申请免折扣。下方均为虚构示例。</p>
+<div class="samples" id="samples"></div>
+<div class="fields">
+<label>成员编号（1–1000）<input id="num" type="number" min="1" max="1000" required value="37"></label>
+<label>特别称号（选填）<input id="role" maxlength="24" placeholder="如 社区共建者"></label>
+</div>
+<label>领卡来源（模拟）<select id="source"><option value="public">通用地址</option><option value="invited">专属邀请</option></select></label>
+<label>结算时的关注状态（模拟核验）
+<select id="follow"><option value="active">已核实，仍在关注</option><option value="left">已核实，已取关</option></select></label>
+<p>取关即放弃收益。当期权重归零，基础和专享空席的金额进入备用奖池。</p>
+<div class="fields">
+<label>初始授予等级<select id="initial"></select></label>
+<label>往年累计贡献分<input type="number" id="prior" min="0" max="999999999" required></label>
+</div>
+<div class="line"><span>累计贡献</span><b id="cumulative"></b></div>
+<p id="rule"></p>
+<details>
+<summary>查看晋升门槛和同级权重</summary>
+<div id="levels"></div>
+<p>按累计贡献晋升，最低保留初始等级。初始授予和免折扣成员使用全额权重。凝气的基础权重为 1。</p>
+</details>
+<hr>
+<h2>本年已核实的贡献</h2>
+<p>单次分值适用于所有人，次数只改当前成员。</p>
+<div class="scores" id="scores">
+<small>贡献事项</small><small>单次分值</small><small>次数</small><small>得分</small>
+</div>
+<label>特别贡献说明（有额外分时必填）<input id="reason" maxlength="100" placeholder="记录具体成果或凭证"></label>
+<div class="row" style="margin-top:14px"><small>同一成果只计一次。</small><button id="clear" type="button">清零此人次数</button></div>
+<div class="row" id="quick"><span id="quickInfo"></span><b id="quickPay"></b></div>
+</section>
+<section aria-live="polite">
+<div class="ticket">
+<div class="row"><strong id="identity">ORIGIN</strong><small>个人年度回馈单</small></div>
+<div><span id="serial"></span><span id="badge"></span></div>
+<div class="row"><div><small>本年可得</small><div id="math"></div></div><strong id="one"></strong></div>
+</div>
+<section class="review" id="review">
+<div class="row"><h2>免折扣申请</h2><span class="tag" id="state"></span></div>
+<p id="statusText"></p>
+<p id="preview"></p>
+<div id="applyForm">
+<label>申请理由与贡献凭证<textarea id="application" rows="2" maxlength="400" placeholder="说明特殊贡献，可附作品链接或证明"></textarea></label>
+<button type="button" class="primary" id="apply">提交申请</button>
+</div>
+<div id="reviewActions">
+<strong>管理员审核 · 模拟</strong>
+<p id="submitted"></p>
+<label>审核意见<textarea id="comment" rows="2" maxlength="300" placeholder="请说明通过或退回的原因"></textarea></label>
+<div class="row"><button type="button" id="reject">退回补充</button><button type="button" id="approve" class="primary">批准免折扣</button></div>
+</div>
+<details id="historySection"><summary>申请记录</summary><div id="history"></div></details>
+<div id="queue"></div>
+</section>
+<div class="summary">
+<h2>年度账单</h2>
+<div class="line"><span>个人荣誉权重占比</span><b id="share"></b></div>
+<div class="line"><span>全员合计发放</span><b id="paid"></b></div>
+<div class="line"><span>备用奖池</span><b id="unspent"></b></div>
+<div class="line"><span>发放后剩余净收益</span><b id="left"></b></div>
+<div class="line total"><span id="duration"></span><b id="long"></b></div>
+<p>多年试算按当前净收益、比例和各组权重不变估算。</p>
+<p id="notice"></p>
+
+<details open>
+<summary>按荣誉权重查看全员分配</summary>
+<div id="distribution"></div>
+<p>按权重占比分配到分，尾差优先补给余数最大的成员。空席结余进入备用奖池。</p>
+</details>
+</div>
+</section>
+</div>
+</form>
+<footer><span>本地模拟，刷新后恢复示例。没有真实账户或付款功能。</span><span>特别称号独立授予，免折扣不增加年度预算。</span></footer>
+</main>
+<script src="../../shared/rewards.js"></script>
+<script>
+const el=id=>document.getElementById(id), show=(id,value)=>el(id).textContent=value;
+let members,selected;
+function cents(id){
+ const [whole,part='']=Number(el(id).value).toFixed(2).split('.');
+ return BigInt(whole)*100n+BigInt(part);
+}
+function createScores(){
+ actions.forEach((title,i)=>{
+   el('scores').insertAdjacentHTML('beforeend',`<span>${title}</span>
+     <input id="w${i}" type="number" required min="0" max="9999" value="${weights[i]}" aria-label="${title}单次分值">
+     <input id="n${i}" type="number" required min="0" max="9999" aria-label="${title}次数"><b id="s${i}"></b>`);
+ });
+ el('scores').insertAdjacentHTML('beforeend','<span>特别贡献加分</span><input style="grid-column:span 2" id="extra" type="number" min="0" max="99999" required aria-label="特别贡献加分"><b id="sx"></b>');
+ for(const {id} of presets){
+   const btn=document.createElement('button');
+   btn.type='button';btn.textContent='#'+serial(id);btn.dataset.id=id;
+   btn.onclick=()=>{el('num').value=id;selectMember()};
+   el('samples').append(btn);
+ }
+}
+function reset(){
+ members=sampleMembers();
+  el('num').value=37;selectMember();
+}
+function selectMember(){
+ selected=el('num').checkValidity()?Number(el('num').value)-1:-1;
+ const member=members[selected];
+ for(const btn of el('samples').children)btn.setAttribute('aria-pressed',Number(btn.dataset.id)===selected+1);
+ for(const field of ['follow','initial','prior','role','reason','extra',...actions.map((_,i)=>'n'+i)]){
+   el(field).disabled=!member;
+   el(field).value=member?(field[0]==='n'?member.counts[Number(field[1])]:member[field]):'';
+ }
+ el('source').disabled=!member;
+ el('source').value=member?.invited?'invited':'public';
+ el('clear').disabled=!member;
+ el('application').value=member?.draft||'';
+ el('comment').value=member?.comment||'';
+ render();
+}
+function distribution(points,amounts){
+ const groups=new Map();
+ points.forEach((score,i)=>{
+   const n=amounts[i];
+   const g=groups.get(score)||{score,count:0,low:n,high:n};
+   g.count++;if(n<g.low)g.low=n;if(n>g.high)g.high=n;
+   groups.set(score,g);
+ });
+ const rows=[['实际权重','人数','每人可得']];
+ for(const g of [...groups.values()].sort((a,b)=>b.score-a.score)){
+   rows.push([fmt(g.score/10),g.count,money(g.low)+(g.low===g.high?'':' – '+money(g.high))]);
+ }
+ el('distribution').replaceChildren();
+ for(const cells of rows){
+   const row=document.createElement('div');row.className='group';
+   for(const val of cells){const cell=document.createElement('span');cell.textContent=val;row.append(cell)}
+   el('distribution').append(row);
+ }
+}
+levels.forEach(({name,min,weight},i)=>{
+ el('initial').add(new Option(name,i));
+ if(!i)return;
+ const row=document.createElement('div');row.className='line';
+ row.textContent=name+' · '+min+' 分起 · 全额 '+weight+' / 晋升 '+(weight*promotionTenths/10);
+ el('levels').append(row);
+});
+const statusNames={pending:'待审核',approved:'已通过',returned:'已退回'};
+function renderReview(current,profiles,pool,points,total,amount,index,fixed){
+ const m=members[selected];
+ const {tier,promoted,approved,request}=current;
+ const pending=promoted&&request?.status==='pending';
+ const canApply=promoted&&!approved&&!pending;
+ el('review').hidden=false;
+ el('applyForm').hidden=!canApply;
+ el('reviewActions').hidden=!pending;
+ el('apply').disabled=!canApply||!el('application').value.trim();
+ el('approve').disabled=el('reject').disabled=!pending||!el('comment').value.trim();
+ show('apply',request?.status==='returned'?'重新提交':'提交申请');
+ show('state',!promoted?'无需申请':statusNames[request?.status]||'可申请');
+ let text='仅贡献晋升的成员需要申请。';
+ if(promoted){
+   text='获批后，本等级按全额权重分配。下次晋升需重新申请。';
+   if(pending)text='审核期间仍按七折计算。批准仅对当前等级生效。';
+   if(approved)text='当前等级已恢复全额权重，下次晋升需重新申请。';
+   if(request?.comment)text+=' 审核意见：'+request.comment;
+ }
+ show('statusText',text);
+ show('submitted',pending?'#'+serial(selected+1)+' · '+levels[tier].name+' · '+request.reason:'');
+ show('preview',m.follow==='left'?'已取关，本期即使免折扣也不参与分配。':'');
+ if(promoted&&m.follow==='active'){
+   const full=levels[tier].weight*10,discounted=levels[tier].weight*promotionTenths;
+   const copy=points.slice();
+   copy[index]=approved?discounted:full;
+   const other=fixed+allocate(pool,copy,total-points[index]+copy[index])[index];
+   show('preview','权重 '+discounted/10+' → '+full/10+'　'+money(approved?other:amount)+' → '+money(approved?amount:other));
+ }
+ el('historySection').hidden=!m.requests.length;
+ el('history').replaceChildren();
+ m.requests.slice().reverse().forEach(r=>{
+   const p=document.createElement('p');
+   p.textContent=levels[r.tier].name+' · '+statusNames[r.status]+' · '+r.reason+(r.comment?' ｜审核意见：'+r.comment:'');
+   el('history').append(p);
+ });
+ el('queue').replaceChildren();
+ profiles.forEach((p,i)=>{
+   if(i===selected||!p.promoted||p.request?.status!=='pending')return;
+   const btn=document.createElement('button');btn.type='button';
+   btn.textContent='待审核 #'+serial(i+1);
+   btn.onclick=()=>{el('num').value=i+1;selectMember()};
+   el('queue').append(btn);
+ });
+}
+function processRequest(action){
+ const m=members[selected];
+ if(!m||el('review').hidden||el(action).disabled)return;
+ const {tier,promoted,approved,request}=profile(m,actions.map((_,i)=>Number(el('w'+i).value)));
+ if(!promoted||approved)return;
+ if(action==='apply'){
+   const reason=m.draft.trim();
+   if(!reason||request?.status==='pending')return;
+   m.requests.push({tier,reason,status:'pending',comment:''});
+   m.draft=el('application').value='';
+ }else{
+   if(request?.status!=='pending'||!m.comment.trim())return;
+   request.status=action==='approve'?'approved':'returned';
+   request.comment=m.comment.trim();
+   if(action==='reject')m.draft=el('application').value=request.reason;
+ }
+ m.comment=el('comment').value='';
+ render();
+}
+for(const action of ['apply','approve','reject'])el(action).onclick=()=>processRequest(action);
+function render(){
+ const m=members[selected];
+ const w=actions.map((_,i)=>Number(el('w'+i).value));
+ if(m){
+   for(const field of ['follow','initial','prior','role','reason','extra'])m[field]=el(field).value;
+   m.invited=el('source').value==='invited';
+   m.counts=actions.map((_,i)=>el('n'+i).value);
+ }
+ show('serial',m?'No. '+serial(selected+1):'—');
+ show('badge',m?.role.trim()||'');
+ const valid=(x,max)=>x!==''&&Number.isInteger(Number(x))&&+x>=0&&+x<=max;
+ const bad=members.findIndex(a=>!valid(a.prior,999999999)||!a.counts.every(v=>valid(v,9999))||!valid(a.extra,99999)||(+a.extra>0&&!a.reason.trim()));
+ let warning='';
+ if(!el('settings').checkValidity())warning='请检查输入。编号为 1–1000，比例为 0–100%，分值和次数为非负整数。';
+ else if(members.filter(a=>a.invited).length>30)warning='试算最多 30 个受邀名额，请先把其他受邀人的来源改为通用地址。';
+ else if(bad!==-1)warning='请检查 #'+serial(bad+1)+' 的贡献记录，特别加分需要填写说明。';
+ show('warning',warning);
+ show('duration',warning?'个人累计回馈':Number(el('years').value)+' 年个人累计回馈');
+ show('notice','');
+ if(warning){
+   el('review').hidden=true;
+   show('cumulative','—');show('rule','');
+   show('identity','ORIGIN');show('quickInfo','请检查输入');show('quickPay','—');
+   for(const id of ['s0','s1','s2','s3','sx','math','one','pool','active','total','price','share','paid','unspent','left','long','distribution'])show(id,'—');
+   return;
+ }
+ w.forEach((v,i)=>show('s'+i,fmt(v*Number(m.counts[i]))));
+ show('sx',fmt(Number(m.extra)));
+ const income=cents('income'),pool=income*cents('ratio')/10000n;
+ const {profiles,scores:points,amounts,total,honorPool,parts,counts}=settleGroups(members,w,pool);
+ const current=profiles[selected],score=points[selected],amount=amounts[selected];
+ const {base,honor,seat}=parts[selected];
+ const paid=amounts.reduce((a,b)=>a+b,0n);
+ const {tier,earned,prior,rate}=current;
+ show('cumulative',fmt(prior)+' ＋ '+fmt(earned)+' ＝ '+fmt(prior+earned)+' 分');
+ show('rule',current.audience==='public'?'尚未参与荣誉分红':levels[tier].name+' · '+current.origin+' · 权重 '+levels[tier].weight+' × '+rate*10+'% = '+fmt(score/10));
+ show('identity','ORIGIN · '+levels[tier].name);
+ show('quickInfo','#'+serial(selected+1)+' · 权重 '+fmt(score/10));
+ show('quickPay',money(amount));
+ show('math','基础 '+money(base)+' · 荣誉 '+money(honor)+' · 专享 '+money(seat));
+ show('one',money(amount));show('pool',money(pool));show('total',fmt(total/10));
+ show('active',fmt(counts.base)+' 人');
+ show('price',total?money((honorPool*10n+BigInt(Math.floor(total/2)))/BigInt(total)):'—');
+ renderReview(current,profiles,honorPool,points,total,amount,selected,base+seat);
+ show('share',total?(100*score/total).toLocaleString('zh-CN',{maximumFractionDigits:5})+'%':'—');
+ show('paid',money(paid));show('unspent',money(pool-paid));show('left',money(income-paid));
+ show('long',money(amount*BigInt(Number(el('years').value))));
+ if(paid!==pool)show('notice','空席、无人可分预算和尾差已计入模拟备用奖池。');
+ distribution(points,amounts);
+}
+el('clear').onclick=()=>{for(const id of ['n0','n1','n2','n3','extra'])el(id).value='0';el('reason').value='';render()};
+el('settings').oninput=e=>{
+ if(e.target.id==='num')return selectMember();
+ if(e.target.id==='application'){
+   members[selected].draft=e.target.value;
+   el('apply').disabled=!e.target.value.trim();
+   return;
+ }
+ if(e.target.id==='comment'){
+   members[selected].comment=e.target.value;
+   el('approve').disabled=el('reject').disabled=!e.target.value.trim();
+   return;
+ }
+ render();
+};
+el('settings').onreset=()=>setTimeout(reset,0);
+el('settings').onsubmit=e=>e.preventDefault();
+createScores();reset();
+</script>
+</html>
