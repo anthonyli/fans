@@ -299,7 +299,7 @@ function App(){
    </form>
    <button className="text" disabled={checking} onClick={()=>{claimDialog.current?.close();move('income')}}>已领卡？查看我的身份卡<ArrowRight/></button>
   </dialog>
-  <dialog ref={info}><button aria-label="关闭" className="close" onClick={()=>info.current?.close()}><X/></button>{privacy?<><h2>领取与隐私</h2><p>首页点「领取身份卡」即可选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请码或专属链接。每人限领一张。平台账号和联系方式各限登记一次，创作者核验后会登记仅后台可见的身份标识。</p><h3>提交贡献证明时</h3><p>贡献说明仅供本人和创作者查看，请勿填写无关个人信息。提交后可凭查询密码查看审核进度。</p><h3>分享身份卡时</h3><p>别人可以查看你的编号、称号和贡献分。你的联系方式、社交账号和查询密码不会出现在卡片上。</p><h3>查看收益时</h3><p>到「我的收益」里识别保存的卡片，或手动输入条码下的数字，再输入查询密码。金额会在一分钟后隐藏。</p></>:intro}<button className="outline wide" onClick={()=>info.current?.close()}><Check/>我知道了</button></dialog>
+  <dialog ref={info}><button aria-label="关闭" className="close" onClick={()=>info.current?.close()}><X/></button>{privacy?<><h2>领取与隐私</h2><p>首页点「领取身份卡」即可选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请码或专属链接。每人限领一张。平台账号和联系方式各限登记一次，创作者核验后会登记仅后台可见的身份标识。</p><h3>访问首页时</h3><p>正式站首页使用百度统计了解访问情况。通过专属邀请链接进入时不加载统计脚本。</p><h3>提交贡献证明时</h3><p>贡献说明仅供本人和创作者查看，请勿填写无关个人信息。提交后可凭查询密码查看审核进度。</p><h3>分享身份卡时</h3><p>别人可以查看你的编号、称号和贡献分。你的联系方式、社交账号和查询密码不会出现在卡片上。</p><h3>查看收益时</h3><p>到「我的收益」里识别保存的卡片，或手动输入条码下的数字，再输入查询密码。金额会在一分钟后隐藏。</p></>:intro}<button className="outline wide" onClick={()=>info.current?.close()}><Check/>我知道了</button></dialog>
  </div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)
