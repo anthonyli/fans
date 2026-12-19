@@ -1,9 +1,14 @@
 import {execFileSync} from 'node:child_process';
-import {loadEnvFile} from 'node:process';
-delete process.env.ADMIN_TOKEN;
-loadEnvFile('.dev.vars');
-const value=process.env.ADMIN_TOKEN;
-if(!value)throw Error('请先运行 npm run build 生成本地管理员密钥。');
-if(process.platform!=='darwin')throw Error('请从本机 .dev.vars 复制 ADMIN_TOKEN 的值。');
+import {readFileSync} from 'node:fs';
+import {parseEnv} from 'node:util';
+
+const args=process.argv.slice(2);
+if(args.length && (args.length!==1||args[0]!=='--remote'))throw Error('用法 npm run admin:copy [-- --remote]');
+const remote=args[0]==='--remote';
+const path=remote?'.env.fans-production.json':'.dev.vars';
+const raw=readFileSync(path,'utf8');
+const value=(remote?JSON.parse(raw):parseEnv(raw)).ADMIN_TOKEN;
+if(typeof value!=='string'||!value)throw Error(path+' 缺少 ADMIN_TOKEN。');
+if(process.platform!=='darwin')throw Error('请从本机 '+path+' 复制 ADMIN_TOKEN 的值。');
 execFileSync('/usr/bin/pbcopy',[],{input:value,env:{},stdio:['pipe','ignore','inherit']});
-console.log('本机管理员密钥已复制，请在 http://127.0.0.1:8792/admin 粘贴。用完请覆盖剪贴板。');
+console.log((remote?'线上':'本机')+'管理员密钥已复制，请粘贴到对应的后台。用完请覆盖剪贴板。');

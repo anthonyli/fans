@@ -55,7 +55,7 @@ npm run db -- check .backups/rehearsal.json
 
 ## 首次迁往 Cloudflare
 
-本次只在本机完成测试。以下命令会访问或修改 Cloudflare，按目标账户和实际 D1 UUID 操作。个人版数据库名默认 fans-personal，测试数据不随代码迁移。无真实数据时只建表。
+以下命令会访问或修改 Cloudflare，按目标账户和实际 D1 UUID 操作。个人版数据库名默认 fans-personal，测试数据不随代码迁移。无真实数据时只建表。
 
 ```sh
 npx wrangler whoami
@@ -77,6 +77,14 @@ npm run db -- verify .backups/transfer.json --remote
 ```
 
 首次切流前，检查网页已重新构建，目标域名 HTTPS 可用，管理接口无密钥返回 403。抽查原卡和密码，确认未审批卡不能查看金额，复核每年合计与已转账记录。此后才恢复写入。不要把 127.0.0.1 的邀请地址发给粉丝。
+
+## 正式站与阿里云解析
+
+本站从阿里云 DNS 将 `fans.sangmu.me` 以 CNAME 指向 `sangmu-fans.pages.dev`。Cloudflare Pages 项目绑定该自定义域名，入口文件在 [deploy/pages](./deploy/pages/)，只向指定的 Worker 转发请求。Pages 不存储 D1 密钥。独立部署时请更换入口文件中的站点名和 Worker 地址，勿把自己的用户资料转发给其他站点。
+
+日常更新先执行 `npm test` 和 `npm run build`，核对本机 `wrangler.remote.json` 与目标数据库，必要时先备份并升级数据库。执行 `npx wrangler deploy --config wrangler.remote.json` 更新 Worker。仅在入口代码变化时才需重新上传 `deploy/pages/` 中的文件。不要上传整个仓库、配置文件或密钥。
+
+生产管理员密钥与本机测试密钥独立。若本机使用已忽略的 `.env.fans-production.json` 保存生产密钥，可在 Mac 上运行 `npm run admin:copy -- --remote`，只复制 `ADMIN_TOKEN`。登录后请覆盖剪贴板，妥善保管密钥文件。
 
 ## 已上线后的升级和回滚
 
