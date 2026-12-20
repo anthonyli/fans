@@ -190,8 +190,12 @@ function Lookup({show,upload}:{show:(p:Account)=>void,upload:boolean}){
 }
 
 type View='proof'|'welcome'|'pick'|'register'|'claimed'|'income'|'profile'
+function publicView():View{
+ if(location.hash==='#pick'&&!incoming)return 'pick'
+ return location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome'
+}
 function App(){
- const [view,setView]=useState<View>(location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome')
+ const [view,setView]=useState<View>(publicView)
  const [number,select]=useState(1),[card,setCard]=useState<Card>(),[profile,setProfile]=useState<Account>()
  const [invite,setInvite]=useState(''),[value,setValue]=useState(incoming)
  const [tier,setTier]=useState('')
