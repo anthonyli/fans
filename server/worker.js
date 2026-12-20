@@ -1,9 +1,18 @@
 import {createLedger,reply,fail,text} from './ledger.js';
 import {adminApi,serveSite} from './admin-auth.js';
+import {parsePhoneNumberFromString} from 'libphonenumber-js/max';
 const utf8=new TextEncoder();
 const localHost=host=>['localhost','127.0.0.1','[::1]'].includes(host);
 const pinValid=pin=>typeof pin==='string'&&/^\d{6}$/.test(pin);
 const claimField=(value,max)=>text(text(value,max).normalize('NFKC').replace(/\p{Cf}/gu,''),max);
+function wechatContact(value){
+ if(/^[a-zA-Z][a-zA-Z0-9_-]{5,19}$/.test(value))return value;
+ const digits=value.replace(/[\s()-]/g,'');
+ const number=/^1[3-9]\d{9}$/.test(digits)?'+86'+digits:digits;
+ if(!/^\+[1-9]\d{1,14}$/.test(number))return '';
+ const phone=parsePhoneNumberFromString(number,{extract:false});
+ return phone&&['MOBILE','FIXED_LINE_OR_MOBILE'].includes(phone.getType())?phone.number:'';
+}
 async function verifyPin(env,code,salt,pin,expected){
  const secret=await crypto.subtle.importKey('raw',utf8.encode(env.PIN_PEPPER),
    {name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -20,6 +29,15 @@ async function api(req,env,path){
  if(path==='/api/numbers'&&req.method==='GET'){
    const {results}=await sql('SELECT number FROM cards WHERE creator_id=?').bind(id).all();
    return reply(results.map(row=>row.number));
+ }
+ if(path==='/api/card-wall'&&req.method==='GET'){
+   const {levels,tierFor}=globalThis.demoRewards;
+   const {results}=await sql(`SELECT c.number,c.initial,
+     CASE WHEN c.status IN ('active','left') THEN COALESCE((
+       SELECT SUM(p.score) FROM points p WHERE p.creator_id=c.creator_id AND p.code=c.code
+     ),0) ELSE 0 END AS score
+     FROM cards c WHERE c.creator_id=? ORDER BY c.number`).bind(id).all();
+   return reply(results.map(({number,initial,score})=>({number,tier:levels[tierFor(initial,score)].name})));
  }
  if(req.method!=='POST'||req.headers.get('content-type')!=='application/json')return fail('请求格式错误。');
  const origin=req.headers.get('origin');
@@ -40,16 +58,18 @@ async function api(req,env,path){
  }
  if(path==='/api/cards'){
    if(!Number.isInteger(number)||number<1||number>1000||!pinValid(pin))return fail('请检查编号和六位查询密码。');
-   const platform=claimField(body.platform,40),fan=claimField(body.fan,128),channel=body.channel,contact=claimField(body.contact,254),invite=text(body.invite,40);
-   const validContact={email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/,wechat:/^[a-zA-Z][a-zA-Z0-9_-]{5,19}$/,qq:/^[1-9]\d{4,11}$/};
+   const platform=claimField(body.platform,40),fan=claimField(body.fan,128),channel=body.channel,invite=text(body.invite,40);
    if(!platform)return fail('请填写关注平台。');
    if(!fan||/\s/.test(fan))return fail('请填写账号 ID，中间不能有空格。');
-   if(typeof channel!=='string'||!Object.hasOwn(validContact,channel))return fail('请选择联系方式。');
-   if(!validContact[channel].test(contact)){
-     if(channel==='wechat')return fail('微信号需 6–20 位，以字母开头，只能包含字母、数字、下划线和短横线。');
-     if(channel==='qq')return fail('QQ 号需 5–12 位数字，不能以 0 开头。');
-     return fail('请填写完整的邮箱地址。');
-   }
+   let contact=claimField(body.contact,254);
+   if(channel==='wechat'){
+     contact=wechatContact(contact);
+     if(!contact)return fail('微信号需 6–20 位，以字母开头，只能包含字母、数字、下划线和短横线。也可填手机号，中国大陆以外请加 + 和国家或地区码。');
+   }else if(channel==='qq'){
+     if(!/^[1-9]\d{4,11}$/.test(contact))return fail('QQ 号需 5–12 位数字，不能以 0 开头。');
+   }else if(channel==='email'){
+     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact))return fail('请填写完整的邮箱地址。');
+   }else return fail('请选择联系方式。');
    if(body.agreed!==true)return fail('请先勾选确认取关规则。');
    // Never take an initial tier, title, or verification status from the applicant.
    const shared=body.invite===undefined||body.invite===''||body.invite===null;

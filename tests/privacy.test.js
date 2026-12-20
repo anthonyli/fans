@@ -286,12 +286,22 @@ test('shared claims start as 凝气, special grants come only from the creator',
    assert.equal((await claim(5,{invite:token})).status,409);
  }
  const online=await member(1),ordinary=await member(2);
+ const wall=async(creator='personal')=>{
+   const response=await worker.fetch(new Request('http://localhost/api/card-wall'),{...env,CREATOR_ID:creator});
+   assert.equal(response.status,200);
+   assert.equal(response.headers.get('cache-control'),'no-store');
+   return response.json();
+ };
+ const fronts=[{number:1,tier:'凝气'},{number:2,tier:'凝气'},{number:3,tier:'结丹'},{number:4,tier:'化神'}];
+ assert.deepEqual(await wall('other'),[]);
+ assert.deepEqual(await wall(),fronts);
  const budget={year:2028,income:100000000,bps:3000,inviteBps:10000};
  for(const m of [online,ordinary])await post('admin/member',{code:m.code,status:'active',identity_key:'person-'+m.number,initial:0,title:''});
  const preview=async()=> (await post('admin/preview',budget)).json();
  const before=await preview();
  assert.equal(before.lines[0].amount,6000);
  await post('admin/score',{code:online.code,score:10,reason:'反馈',event:'case'});
+ assert.deepEqual(await wall(),[{number:1,tier:'结丹'},...fronts.slice(1)]);
  const after=await preview();
  assert.deepEqual(after.lines.map(l=>[l.audience,l.units]),[['invited',70],['public',10],['invited',100],['invited',500]]);
  assert.equal(after.lines[1].amount,6000);
@@ -342,4 +352,24 @@ test('同一创作者按账号、联系方式和审核身份查重，取关不�
  assert.equal((await review(second,'M-002')).status,200);
  const other=await (await claim(1,{},'other')).json();
  assert.equal((await review(other.code,'M-001','active','other')).status,200);
+
+ const wechat=(number,contact)=>claim(number,{channel:'wechat',contact});
+ for(const invalid of ['12345678901','1380013800','91234567','+99912345678','+1 202 555 0123 ext 4','+44 20 7946 0018']){
+   assert.equal((await wechat(10,invalid)).status,400,invalid);
+ }
+ for(const [number,input,normalized] of [
+   [10,'138 0013 8000','+8613800138000'],
+   [11,'+1 (202) 555-0123','+12025550123'],
+   [12,'＋８５２ ９１２３ ４５６７','+85291234567']
+ ]){
+   const registered=await wechat(number,input);
+   assert.equal(registered.status,201);
+   const {code}=await registered.json();
+   const {members}=await (await post('admin/list')).json();
+   assert.equal(members.find(m=>m.code===code).contact,normalized);
+   assert.ok(!(await (await post('public',{code})).text()).includes(normalized));
+   const duplicate=await wechat(20,normalized);
+   assert.equal(duplicate.status,409);
+   assert.match((await duplicate.json()).message,/联系方式已登记/);
+ }
 });

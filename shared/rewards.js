@@ -56,10 +56,13 @@ const levels=[
  {name:'化神',min:100,weight:50},
  {name:'问鼎',min:200,weight:100}
 ];
+function tierFor(initial,score){
+ return Math.max(Number(initial),levels.findLastIndex(level=>level.min<=score));
+}
 function profile(member,w){
  const prior=Number(member.prior);
  const earned=w.reduce((sum,v,i)=>sum+v*Number(member.counts[i]),Number(member.extra));
- const tier=Math.max(Number(member.initial),levels.findLastIndex(level=>level.min<=prior+earned));
+ const tier=tierFor(member.initial,prior+earned);
  const promoted=tier>Number(member.initial);
  const request=member.requests.findLast(item=>item.tier===tier);
  const approved=promoted&&request?.status==='approved';
@@ -114,4 +117,4 @@ function settleGroups(members,values,pool,seats=30){
  return {...result,profiles};
 }
 
-globalThis.demoRewards={shares,distribute,settle,settleGroups,sampleMembers,weights,levels,money,fmt,promotionTenths};
+globalThis.demoRewards={shares,distribute,settle,settleGroups,sampleMembers,weights,levels,tierFor,money,fmt,promotionTenths};

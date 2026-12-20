@@ -102,7 +102,7 @@ function surface(){
  c.putImageData(buf,0,0)
  return metal
 }
-export function face(num:number,back:boolean,code?:string,extruded=false,index=0,scale=1){
+export function face(num:number,back:boolean,code?:string,extruded=false,index=0,scale=1,sample=!code){
  const canvas=document.createElement('canvas');canvas.width=W*scale;canvas.height=H*scale
  const c=canvas.getContext('2d')!,rng=rand(9347)
  c.scale(scale,scale)
@@ -144,7 +144,7 @@ export function face(num:number,back:boolean,code?:string,extruded=false,index=0
    type(c,levels[index],106,525,148,22,true,index)
    type(c,'Nº',110,770,65,3,true,index)
    type(c,serial(num),224,793,181,6,true,index)
-   if(!code)type(c,'样卡',670,782,40,5,true,index)
+   if(sample)type(c,'样卡',670,782,40,5,true,index)
    type(c,'MEMBER EDITION',113,914,28,9)
    type(c,'LTD.   1000',1360,915,30,4)
  }else{

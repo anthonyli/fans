@@ -11,6 +11,7 @@ import {scanImage} from './scanner'
 import {Proofs} from './Proofs'
 import {Footer} from './Footer'
 import {Gallery} from './Gallery'
+import {CardWall} from './CardWall'
 import {indexFor} from '../shared/editions'
 import './style.css'
 import {RewardRules} from './RewardRules'
@@ -51,7 +52,7 @@ function Mark(){return <svg viewBox="0 0 52 52" aria-hidden="true" className="ma
 function Notice({text}:{text:string}){return text?<p role="alert" className="error">{text}</p>:null}
 const intro=<><h2>同行计划</h2>
  <p>感谢最早关注我的 1,000 位朋友。在首页点「领取身份卡」就能选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请链接或邀请码。</p>
- <h3>一人一号</h3><p>从 0001 到 1000 里任选一个空号。提交后暂留，核验通过后绑定。号码大小不会影响荣誉和回馈。</p>
+ <h3>一人一号</h3><p>从 0001 到 1000 里任选一个空号。提交后暂留，核验通过后绑定。卡册只展示编号和境界。号码大小不会影响荣誉和回馈。</p>
  <h3>如何记录贡献</h3><p>打开「贡献证明」，识别你的身份卡，写下你做了什么，可附作品链接。创作者审核通过后计分。</p><h3>长期贡献与年度回馈</h3><p>保持关注并通过核验就能参与。基础分红占 {shares.base}%，荣誉分红占 {shares.honor}%，受邀专享占 {shares.seat}%。空席结余进入备用奖池。反馈问题可积累贡献，晋升按同级七折计算权重，特殊贡献可申请免折扣。每年以实际结算为准，不承诺固定收益。取关即放弃收益。</p>
  <h3>可以分享的身份卡</h3><p>条形码可查荣誉和贡献，金额须输入查询密码。发放前我会单独联系你核对并转账，不会索要支付密码或验证码。</p></>
 
@@ -102,7 +103,7 @@ function Register({number,finish,invite,tier}:{number:number,invite:string,tier:
  }
  return <form onSubmit={submit} autoComplete="off" className="register">
   <h2>登记身份 · {serial(number)}</h2>
-  <p>{tier?'专属邀请 · '+tier:'起始境界 · 凝气'}。每人限领一张，平台账号和联系方式均不可重复。</p>
+  <p>{tier?'专属邀请 · '+tier:'起始境界 · 凝气'}。每人限领一张，平台账号和联系方式均不可重复。编号和境界将在卡册中公开。</p>
   <label>关注平台与账号 ID</label>
   <div className="fields">
    <select required id="platform" aria-label="关注平台" value={platform} onChange={e=>setPlatform(e.target.value)}><option value="">选平台</option>{['抖音','小红书','B站','视频号','微博','快手','知乎','其他'].map(p=><option key={p}>{p}</option>)}</select>
@@ -111,9 +112,10 @@ function Register({number,finish,invite,tier}:{number:number,invite:string,tier:
   {platform==='其他'&&<input name="other" required aria-label="其他平台名称" placeholder="平台名称" maxLength={40}/>}
   <label htmlFor="account">单独联系你的方式</label>
   <div className="fields">
-   <select aria-label="联系方式" value={channel} onChange={e=>{setChannel(e.target.value);setError('')}}><option value="wechat">微信号</option><option value="email">邮箱</option><option value="qq">QQ 号</option></select>
-   <input key={channel} name="contact" id="account" type={channel==='email'?'email':'text'} required placeholder={channel==='wechat'?'字母开头，6–20 位':channel==='qq'?'5–12 位数字':'你的邮箱地址'} maxLength={254}/>
+   <select aria-label="联系方式" value={channel} onChange={e=>{setChannel(e.target.value);setError('')}}><option value="wechat">微信</option><option value="email">邮箱</option><option value="qq">QQ 号</option></select>
+   <input key={channel} name="contact" id="account" type={channel==='email'?'email':'text'} required placeholder={channel==='wechat'?'微信号或手机号':channel==='qq'?'5–12 位数字':'你的邮箱地址'} aria-describedby={channel==='wechat'?'wechatHint':undefined} maxLength={254}/>
   </div>
+  {channel==='wechat'&&<small id="wechatHint">手机号需能搜到你的微信。中国大陆以外的号码请加区号，如 +852。</small>}
   <label htmlFor="newPin">设置独立的六位查询密码</label>
   <div className="fields equal">{['pin','again'].map((name,i)=><input key={name} name={name} id={i?'againPin':'newPin'} placeholder={i?'确认密码':'6 位数字'} aria-label={i?'确认密码':'查询密码'} type="password" inputMode="numeric" required maxLength={6} autoComplete="new-password"/>)}</div>
   <small>条码可分享，金额用密码查询。请勿使用支付密码。</small>
@@ -189,13 +191,21 @@ function Lookup({show,upload}:{show:(p:Account)=>void,upload:boolean}){
  </>
 }
 
-type View='proof'|'welcome'|'pick'|'register'|'claimed'|'income'|'profile'
+type View='wall'|'proof'|'welcome'|'pick'|'register'|'claimed'|'income'|'profile'
 function publicView():View{
  if(location.hash==='#pick'&&!incoming)return 'pick'
- return location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome'
+ return location.hash==='#numbers'?'wall':location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome'
 }
 function App(){
  const [view,setView]=useState<View>(publicView)
+ useEffect(()=>{
+   const navigate=()=>{
+     setView(publicView())
+     if(location.hash!=='#rules')window.scrollTo(0,0)
+   }
+   window.addEventListener('hashchange',navigate)
+   return ()=>window.removeEventListener('hashchange',navigate)
+ },[])
  const [number,select]=useState(1),[card,setCard]=useState<Card>(),[profile,setProfile]=useState<Account>()
  const [invite,setInvite]=useState(''),[value,setValue]=useState(incoming)
  const [tier,setTier]=useState('')
@@ -211,7 +221,7 @@ function App(){
   info.current?.showModal()
  }
  const proof=profile||(view==='claimed'?card:undefined)
- const home=view==='welcome'
+ const home=view==='welcome',wall=view==='wall'
  function move(to:View){
   setUpload(false);setProfile(undefined);setView(to);setLoadError('')
   history.replaceState(null,'',location.pathname+location.search+(to==='proof'?'#proof':['income','profile'].includes(to)?'#income':''))
@@ -251,13 +261,15 @@ function App(){
   <Atmosphere/>
   <header>
    <button className="brand" aria-label="ORIGIN 首页" onClick={()=>move(card?'claimed':'welcome')}><Mark/>ORIGIN</button>
-   <nav>{home?<button onClick={()=>{
+   <nav aria-label="主导航">
+    {(home||wall)&&<a href="#numbers" aria-current={wall?'page':undefined}>已选编号</a>}
+    {wall?<a href="#rules">分红规则</a>:home?<button onClick={()=>{
      const rules=document.getElementById('rules')
      rules?.focus({preventScroll:true})
      rules?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
    }}>分红规则</button>:<button onClick={()=>showInfo(false)}>计划说明</button>}<button onClick={openProofs}>贡献证明</button><button className="my" onClick={()=>move('income')}><ScanLine/>我的收益</button></nav>
   </header>
-  <main>
+  {wall?<CardWall api={api} back={()=>move('welcome')}/>:<main>
    <div className="display">
     <Showcase index={home?sample:indexFor(proof?.tier||(view==='pick'||view==='register'?tier:''))} number={proof?.number||(view==='pick'||view==='register'?number:1)} code={proof?.code}/>
    </div>
@@ -287,9 +299,9 @@ function App(){
     {view==='profile'&&profile&&<AccountView profile={profile} openProofs={openProofs}/>}
     </div>
    </div>
-  </main>
+  </main>}
   {home&&<><Gallery index={sample} preview={preview}/><RewardRules/></>}
-  <Footer home={home} showInfo={showInfo}/>
+  <Footer home={home||wall} showInfo={showInfo}/>
   {upload&&proof&&<Proofs number={proof.number} code={proof.code} status={profile?.status??"pending"} close={()=>setUpload(false)} api={api}/>}
   <dialog ref={claimDialog} className="claim-dialog" aria-labelledby="claim-title" onCancel={e=>{if(checking)e.preventDefault()}}>
    <button className="close" disabled={checking} aria-label="关闭" onClick={()=>claimDialog.current?.close()}><X/></button>

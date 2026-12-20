@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {UsersRound,Files,BadgePercent,Wallet,Calculator,ArrowUpRight,LogOut,RefreshCw,ShieldCheck} from 'lucide-react'
 import {Data,call,leave} from './model'
 import {useAction,Sheet} from './Shared'
@@ -10,7 +10,16 @@ import {Settlement} from './Settlement'
 export function Admin(){
  const [data,set]=useState<Data>(),[tab,setTab]=useState(location.hash==='#proposal'?4:0),[selected,open]=useState('')
  const {run,busy,notice}=useAction()
- const load=async()=>set(await call<Data>('list'))
+ const latest=useRef(0)
+ const load=async()=>{
+   const request=++latest.current
+   try{
+     const next=await call<Data>('list')
+     if(request===latest.current)set(next)
+   }catch(error){
+     if(request===latest.current)throw error
+   }
+ }
  useEffect(()=>{
    let timer=0,version=0
    async function check(){

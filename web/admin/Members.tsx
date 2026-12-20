@@ -69,6 +69,14 @@ function Invitations({panel,data,reload,close}:{panel:Panel,data:Data,reload:Rel
 
 export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,reload:Reload}){
  const [panel,set]=useState<Panel>(),[filter,choose]=useState('all'),[q,search]=useState(''),[source,select]=useState(''),[page,go]=useState(0)
+ const [refreshFailed,setRefreshFailed]=useState(false)
+ useEffect(()=>setRefreshFailed(false),[data])
+ function switchFilter(key:string){
+   choose(key)
+   go(0)
+   setRefreshFailed(false)
+   reload().catch(()=>setRefreshFailed(true))
+ }
  const {members}=data
  const match=(m:Member,key:string)=>key==='all'||m.status===key||key==='pending'&&['review','legacy'].includes(m.status)
  const list=members.filter(m=>match(m,filter)&&(!source||m.kind===source)&&[num(m.number),m.title,m.fan,m.label,m.platform,m.identity_key].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
@@ -95,7 +103,8 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
     </div>
    </div>
    <div className="tabs">{Object.entries({all:'全部成员',pending:'待核验',active:'已关注',left:'已取关'}).map(([key,name])=>
-    <button key={key} aria-pressed={filter===key} onClick={()=>{choose(key);go(0)}}>{name}<span>{members.filter(m=>match(m,key)).length}</span></button>)}</div>
+    <button key={key} aria-pressed={filter===key} onClick={()=>switchFilter(key)}>{name}<span>{members.filter(m=>match(m,key)).length}</span></button>)}</div>
+   {refreshFailed&&<p className="alert" role="alert">刷新失败，当前显示上次的名单。请再点一次标签重试。</p>}
    <div className="registry">
     <div className="member-row columns" aria-hidden="true">{['编号','粉丝账号','来源','荣誉境界','贡献分','荣誉权重','核验状态',''].map(key=><span key={key}>{key}</span>)}</div>
     {list.slice(index*limit,index*limit+limit).map(m=><button className="member-row" key={m.code} onClick={()=>open(m.code)}>
