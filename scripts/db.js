@@ -134,7 +134,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0010_member_identity.sql'&&[4,5,6,7,8,9].includes(version)&&
+   if(migrations.at(-1)==='0011_member_label.sql'&&[4,5,6,7,8,9,10].includes(version)&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -143,7 +143,8 @@ function main(){
      if(version<8)data.tables.invite_limits=issued>30?[{creator_id:'personal',seats:Math.min(issued,1000)}]:[];
      if(version<9)data.tables.periods=data.tables.periods.map(row=>({...row,reserve:null,seat_limit:null}));
      if(version<9)data.tables.payouts=data.tables.payouts.map(row=>({...row,base_amount:null,honor_amount:null,seat_amount:null}));
-     data.tables.cards=data.tables.cards.map(row=>({...row,identity_key:null}));
+     if(version<10)data.tables.cards=data.tables.cards.map(row=>({...row,identity_key:null}));
+     data.tables.cards=data.tables.cards.map(row=>({...row,private_label:null}));
      data.schema=migrations;
    }
    const sql=validate(data);

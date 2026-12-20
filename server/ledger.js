@@ -96,7 +96,8 @@ export function createLedger(env){
    const {code}=b;
    if(action==='proof-images'||action==='review-proof')return proofs.admin(action,b);
    if(action==='list'){
-     const members=await rows(`SELECT ${columns},c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,i.label,
+     const members=await rows(`SELECT ${columns},c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
+       COALESCE(c.private_label,i.label,'') AS label,
        COALESCE(i.kind,CASE WHEN c.status='legacy' THEN 'legacy' ELSE 'public' END) AS kind
        FROM cards c LEFT JOIN invitations i ON i.creator_id=c.creator_id AND i.token=c.invite
        WHERE c.creator_id=? ORDER BY c.number`);
@@ -122,6 +123,16 @@ export function createLedger(env){
        AND NOT EXISTS(SELECT 1 FROM cards WHERE creator_id=invitations.creator_id AND invite=invitations.token)
        RETURNING token`,text(b.token,40)).first();
      return revoked?reply({ok:true}):fail('邀请已领取或已撤回，请刷新。',409);
+   }
+   if(action==='member-label'){
+     const label=text(b.label,80);
+     if(!label||!label.replace(/[\s\p{Cf}]/gu,'')||/[\r\n]/.test(label))return fail('请填写 1 至 80 个字符的备注名称。');
+     if(typeof code!=='string'||!/^\d{16}$/.test(code)||typeof b.previous!=='string')return fail('请重新打开成员档案。');
+     const saved=await db.prepare(`UPDATE cards SET private_label=?
+       WHERE creator_id=? AND code=? AND COALESCE(private_label,(
+         SELECT i.label FROM invitations i WHERE i.creator_id=cards.creator_id AND i.token=cards.invite
+       ),'')=? RETURNING private_label AS label`).bind(label,id,code,b.previous).first();
+     return saved?reply(saved):fail('备注已变化或找不到成员，请刷新后重试。',409);
    }
    if(action==='invite'){
      const label=text(b.label,80);

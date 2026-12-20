@@ -1,5 +1,6 @@
-import {useEffect,useState} from 'react'
-import {ArrowRight,UserPlus,Link2,Search,ChevronRight,ChevronLeft,ListFilter,Check,MailOpen,ContactRound,Plus,Settings2} from 'lucide-react'
+import {useEffect,useRef,useState} from 'react'
+import {ArrowRight,UserPlus,Link2,Search,ChevronRight,ChevronLeft,ListFilter,Check,MailOpen,ContactRound,Plus,Settings2,Download,Eye,EyeOff} from 'lucide-react'
+import {renderCard,saveCard} from '../shared/engraving'
 import {Data,Member,Invitation,Reload,kinds,levels,states,call,num} from './model'
 import {Empty,Sheet,CopyField,Tier,Foil,useAction} from './Shared'
 
@@ -98,7 +99,7 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
   <section className="directory">
    <div className="bar">
     <h2>成员名单</h2>
-    <div className="filters"><label><Search/><input type="search" aria-label="查成员" placeholder="编号、账号或身份标识" value={q} onChange={e=>{search(e.target.value);go(0)}}/></label>
+    <div className="filters"><label><Search/><input type="search" aria-label="查成员" placeholder="编号、账号、备注或身份标识" value={q} onChange={e=>{search(e.target.value);go(0)}}/></label>
      <label><ListFilter/><select aria-label="成员来源" value={source} onChange={e=>{select(e.target.value);go(0)}}><option value="">全部来源</option>{Object.entries(kinds).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
     </div>
    </div>
@@ -106,10 +107,10 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
     <button key={key} aria-pressed={filter===key} onClick={()=>switchFilter(key)}>{name}<span>{members.filter(m=>match(m,key)).length}</span></button>)}</div>
    {refreshFailed&&<p className="alert" role="alert">刷新失败，当前显示上次的名单。请再点一次标签重试。</p>}
    <div className="registry">
-    <div className="member-row columns" aria-hidden="true">{['编号','粉丝账号','来源','荣誉境界','贡献分','荣誉权重','核验状态',''].map(key=><span key={key}>{key}</span>)}</div>
+    <div className="member-row columns" aria-hidden="true">{['编号','粉丝账号','来源与备注','荣誉境界','贡献分','荣誉权重','核验状态',''].map(key=><span key={key}>{key}</span>)}</div>
     {list.slice(index*limit,index*limit+limit).map(m=><button className="member-row" key={m.code} onClick={()=>open(m.code)}>
      <b>{num(m.number)}</b><span className="handle">{m.fan||'未登记'}<small>{m.platform} {m.title}</small></span>
-     <span>{kinds[m.kind]}</span><span>{m.tier}</span><span>{m.score} 分</span><span>{m.audience==='invited'?m.weight:'—'}</span>
+     <span>{kinds[m.kind]}{m.label&&<strong className="member-note">{m.label}</strong>}</span><span>{m.tier}</span><span>{m.score} 分</span><span>{m.audience==='invited'?m.weight:'—'}</span>
      {m.status==='active'&&!m.identity_key?<span className="state">待补身份标识</span>:<span className={'state '+m.status}>{states[m.status]}</span>}<ChevronRight/>
     </button>)}
     {!members.length?<div className="empty first"><ContactRound/><strong>等待第一位成员领卡</strong><p>分享通用地址，或为特别贡献者和同事创建专属邀请。</p></div>
@@ -121,14 +122,82 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
  </>
 }
 
+function MemberCard({member:{number,code,tier}}:{member:Member}){
+ const {run,busy,notice}=useAction()
+ const preview=useRef<HTMLDivElement>(null)
+ const [open,toggle]=useState(false)
+ function show(action:'preview'|'jpg'|'png'){
+  run(async()=>{
+   const holder=preview.current!
+   if(action==='preview'&&open){
+    holder.replaceChildren()
+    toggle(false)
+    return
+   }
+   if(!/^\d{16}$/.test(code))throw Error('查询码不完整，无法生成条形码。')
+   if(typeof JsBarcode!=='function')throw Error('条码组件加载失败，请刷新页面后重试。')
+   const card={number,code,tier}
+   if(action!=='preview')return saveCard(card,action)
+   holder.replaceChildren(renderCard(card,.4))
+   toggle(true)
+  })
+ }
+ return <div className="card-download">
+  <div className="pair">
+   <button type="button" className="secondary" disabled={busy} aria-expanded={open} aria-controls="card-preview" onClick={()=>show('preview')}>
+    {open?<><EyeOff/>收起预览</>:<><Eye/>预览双面卡</>}
+   </button>
+   <button type="button" className="secondary" disabled={busy} onClick={()=>show('jpg')}><Download/>下载 JPG</button>
+  </div>
+  <div id="card-preview" role="img" aria-label={num(number)+' '+tier+' 双面身份卡'} hidden={!open} ref={preview}/>
+  {open&&<button type="button" className="subtle" disabled={busy} onClick={()=>show('png')}><Download/>下载高清原图 PNG</button>}
+  <small>保留原编号和条形码，不含查询密码。请核对账号后私信发给本人。</small>
+  {notice}
+ </div>
+}
+
+function MemberHeading({member:m,reload}:{member:Member,reload:Reload}){
+ const [editing,edit]=useState(false)
+ const {run,busy,notice}=useAction()
+ return <div className="recipient">
+  <ContactRound/>
+  <div className="member-heading">
+   <h3>{num(m.number)}　{m.tier} · {m.score} 分</h3>
+   <p>{kinds[m.kind]}　{m.label}
+    {!editing&&<button type="button" className="subtle" onClick={()=>edit(true)}>{m.label?'修改备注':'添加备注'}</button>}
+   </p>
+   {editing&&<form onSubmit={e=>{
+    e.preventDefault()
+    const label=String(new FormData(e.currentTarget).get('label')).trim()
+    if(label===m.label){edit(false);return}
+    run(async()=>{
+     await call('member-label',{code:m.code,previous:m.label,label})
+     await reload()
+     edit(false)
+    })
+   }}>
+    <label>备注名称（仅后台可见）
+     <input name="label" autoFocus required maxLength={80} defaultValue={m.label} disabled={busy}/>
+    </label>
+    <div className="pair">
+     <button type="button" className="secondary" disabled={busy} onClick={()=>edit(false)}>取消</button>
+     <button className="primary" disabled={busy}>保存备注</button>
+    </div>
+   </form>}
+   {editing&&notice}
+  </div>
+ </div>
+}
+
 export function MemberEditor({member:m,reload}:{member:Member,reload:Reload}){
  const [status,changeStatus]=useState<string>(m.status==='legacy'?'pending':m.status)
  const [events,set]=useState<{reason:string,score:number,created:string}[]>([])
  const {run,notice,busy}=useAction()
  useEffect(()=>{run(async()=>set(await call('events',{code:m.code})))},[m.code,m.score])
  return <>
-  <div className="recipient"><ContactRound/><div><h3>{num(m.number)}　{m.tier} · {m.score} 分</h3><p>{kinds[m.kind]}　{m.label}</p></div></div>
+  <MemberHeading key={m.label} member={m} reload={reload}/>
   <dl><dt>{m.platform||'平台账号'}</dt><dd>{m.fan||'待登记'}</dd><dt>{({wechat:'微信',qq:'QQ',email:'邮箱'} as Record<string,string>)[m.channel]||'联系方式'}</dt><dd>{m.contact||'待登记'}</dd><dt>分红资格</dt><dd>{m.invited?'基础、荣誉、专享':m.audience==='invited'?'基础、荣誉':'基础'}</dd><dt>荣誉权重</dt><dd>{m.audience==='invited'?m.weight:'—'}</dd></dl>
+  <MemberCard key={m.tier} member={m}/>
   <form onSubmit={e=>{
    e.preventDefault()
    const form=new FormData(e.currentTarget)

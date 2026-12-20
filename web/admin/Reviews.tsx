@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {Images} from 'lucide-react'
-import {Data,Proof,Member,Waiver,levels,call,states,num,Reload} from './model'
+import {Data,Proof,Member,Waiver,kinds,levels,call,states,num,Reload} from './model'
 import {useAction,Empty} from './Shared'
 
 type Props={member:Member,open:(code:string)=>void,reload:Reload}
@@ -24,6 +24,7 @@ function Item({entry,member,open,reload}:Props&{entry:Proof|Waiver}){
   <div className="byline"><button className="subtle" onClick={()=>open(member.code)}>{num(member.number)}　{member.fan}</button>
    <span className={'state '+member.status}>{states[member.status]}</span>
    {proof&&<small>{proof.created} UTC</small>}</div>
+  {member.label&&<div className="member-note">{kinds[member.kind]} · {member.label}</div>}
   <p>{'reason' in entry?levels[entry.tier]+' · '+entry.reason:entry.description}</p>
   {!!proof?.has_images&&<button className="secondary" disabled={busy} onClick={()=>images.length?set([]):run(async()=>set(await call('proof-images',{request})))}><Images/>{images.length?'收起图片':'查看证明图片'}</button>}
   {images.map((image,i)=><button key={i} className="proof-image" onClick={e=>e.currentTarget.classList.toggle('zoom')}><img src={image} alt={'贡献证明 '+(i+1)}/></button>)}

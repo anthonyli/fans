@@ -55,6 +55,17 @@ test('public cards, private amounts and independent creators',async t=>{
  assert.equal((await post('cards',claim)).status,409);
  assert.equal((await post('cards',claim,'second')).status,201);
  assert.equal((await post('public',card,'second')).status,404);
+ const rename={code:card.code,previous:'case',label:'  新备注  '};
+ assert.equal((await post('admin/member-label',rename)).status,403);
+ for(const label of ['  ','\u200b','x'.repeat(81),null]){
+   assert.equal((await admin('member-label',{...rename,label})).status,400);
+ }
+ const beforeRename=(await (await admin('list')).json()).members.find(m=>m.code===card.code);
+ assert.deepEqual(await (await admin('member-label',rename)).json(),{label:'新备注'});
+ assert.equal((await admin('member-label',{...rename,label:'过期修改'})).status,409);
+ const afterRename=(await (await admin('list')).json()).members.find(m=>m.code===card.code);
+ assert.deepEqual(afterRename,{...beforeRename,label:'新备注'});
+ assert.equal(db.prepare("SELECT label FROM invitations WHERE creator_id='second' AND token=?").get(invite).label,'case');
  const query={code:card.code,pin:claim.pin};
  assert.equal((await post('statement',query,'second')).status,429);
  const pub=await post('public',card);
@@ -77,8 +88,25 @@ test('public cards, private amounts and independent creators',async t=>{
  assert.equal((await admin('finalize',{...budget,snapshot:missing.snapshot})).status,409);
  await admin('limit',{seats:30});
  const fan=await (await post('cards',{...claim,invite:'',fan:'public',number:521,contact:'public_demo'})).json();
+ assert.equal((await admin('member-label',{...rename,code:fan.code,previous:'新备注'})).status,409);
  await admin('member',{...member,code:fan.code,identity_key:'member-521'});
  const old=await preview();
+ const notes=async()=> (await (await admin('list')).json()).members.find(m=>m.code===fan.code);
+ const unlabelled=await notes();
+ assert.equal(unlabelled.label,'');
+ const firstNote={code:fan.code,previous:'',label:'普通粉丝备注'};
+ assert.equal((await admin('member-label',firstNote)).status,200);
+ assert.deepEqual(await notes(),{...unlabelled,label:firstNote.label});
+ assert.equal((await admin('member-label',firstNote)).status,409);
+ const updated={...firstNote,previous:firstNote.label,label:'新粉丝备注'};
+ assert.equal((await admin('member-label',updated)).status,200);
+ assert.deepEqual(await notes(),{...unlabelled,label:updated.label});
+ assert.deepEqual(await preview(),old);
+ for(const path of ['public','statement']){
+   const result=await post(path,{code:fan.code,pin:claim.pin});
+   assert.equal(result.status,200);
+   assert.doesNotMatch(await result.text(),/新粉丝备注|label/);
+ }
  assert.deepEqual(old.summary.map(g=>[g.key,g.amount]),[['base',12000],['honor',12000000],['seat',400000]]);
  assert.equal(old.reserve,17588000);
  assert.equal(old.lines[0].units,350);

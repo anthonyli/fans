@@ -162,12 +162,24 @@ export function face(num:number,back:boolean,code?:string,extruded=false,index=0
  c.restore()
  return canvas
 }
-export function saveCard(card:Card){
- const image=document.createElement('canvas');image.width=W+140;image.height=2*H+280
+export function renderCard(card:Card,scale=1){
+ const image=document.createElement('canvas');image.width=(W+140)*scale;image.height=(2*H+280)*scale
  const c=image.getContext('2d')!
  c.fillStyle='#0c0d10';c.fillRect(0,0,image.width,image.height)
- c.drawImage(face(card.number,false,card.code,false,indexFor(card.tier)),70,70)
- c.drawImage(face(card.number,true,card.code,false,indexFor(card.tier)),70,H+138)
- c.textAlign='center';c.fillStyle='#dfcca7';c.font='34px sans-serif';c.fillText('我的收益   /   识别条形码或输入码下数字',image.width/2,image.height-57)
- const link=document.createElement('a');link.download='ORIGIN-'+levels[indexFor(card.tier)]+'-'+serial(card.number)+'.png';link.href=image.toDataURL('image/png');link.click()
+ const index=indexFor(card.tier)
+ for(const back of [false,true]){
+  const side=face(card.number,back,card.code,false,index,scale)
+  c.drawImage(side,70*scale,Math.round((back?H+138:70)*scale))
+  side.width=0
+ }
+ c.textAlign='center';c.fillStyle='#dfcca7';c.font=34*scale+'px sans-serif';c.fillText('我的收益   /   识别条形码或输入码下数字',image.width/2,image.height-57*scale)
+ return image
+}
+export function saveCard(card:Card,format:'png'|'jpg'='png'){
+ const image=renderCard(card)
+ const link=document.createElement('a')
+ link.download='ORIGIN-'+levels[indexFor(card.tier)]+'-'+serial(card.number)+'.'+format
+ link.href=format==='jpg'?image.toDataURL('image/jpeg',.92):image.toDataURL('image/png')
+ image.width=0
+ link.click()
 }
