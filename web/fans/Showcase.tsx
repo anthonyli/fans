@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {Rotate3D,RefreshCw} from 'lucide-react'
 import {face,rand} from '../shared/engraving'
 import type {makeStudio} from './studio'
@@ -14,14 +14,17 @@ export function Showcase({number,code,index=0}:{number:number,code?:string,index
    dirty.current=true
  }
  const pointer=useRef({x:0,y:0,start:0,held:false,drag:0,moved:false})
- useEffect(()=>{
+ useLayoutEffect(()=>{
    data.current={number,code,index}
    stage.current?.update(number,code,index)
    const el=fallback.current!
-   const draw=()=>{if(!stage.current)el.replaceChildren(face(number,false,code,false,index),face(number,true,code,false,index))}
-   draw();document.fonts.ready.then(draw)
+   let active=true
+   const draw=()=>{if(active&&!stage.current)el.replaceChildren(face(number,false,code,false,index,.65),face(number,true,code,false,index,code?1:.65))}
+   draw()
+   if(document.fonts.status==='loading')document.fonts.ready.then(draw)
    if(Math.abs(Math.round(angle.current/Math.PI))%2)angle.current+=Math.PI
    setBack(false);dirty.current=true
+   return ()=>{active=false}
  },[number,code,index])
 
  useEffect(()=>{
@@ -29,6 +32,9 @@ export function Showcase({number,code,index=0}:{number:number,code?:string,index
   let frame=0,alive=true,last=0,rx=0,ry=.46,rz=.02
   const observer=new ResizeObserver(()=>{stage.current?.size();dirty.current=true})
   observer.observe(el)
+  let visible=true
+  const visibility=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting})
+  visibility.observe(el)
   const start=performance.now()
   const onLoss=(event:Event)=>{
     event.preventDefault()
@@ -42,7 +48,7 @@ export function Showcase({number,code,index=0}:{number:number,code?:string,index
   const animate=(time:number)=>{
     frame=requestAnimationFrame(animate)
     const p=pointer.current
-    if(document.hidden||time-last<1000/(p.held?60:36))return
+    if(document.hidden||!visible||time-last<1000/(p.held?60:36))return
     const elapsed=Math.min(time-last,100)
     last=time
     const t=(time-start)*.001,rest=motion.matches
@@ -59,9 +65,8 @@ export function Showcase({number,code,index=0}:{number:number,code?:string,index
   }
   frame=requestAnimationFrame(animate)
   async function init(){
-   await document.fonts.ready
    try{
-     const {makeStudio}=await import('./studio')
+     const [{makeStudio}]=await Promise.all([import('./studio'),document.fonts.ready])
      if(!alive)return
      const scene=makeStudio(el)
      scene.update(data.current.number,data.current.code,data.current.index)
@@ -69,7 +74,7 @@ export function Showcase({number,code,index=0}:{number:number,code?:string,index
    }catch{setLoaded(false)}
   }
   init()
-  return ()=>{alive=false;el.removeEventListener("webglcontextlost",onLoss);cancelAnimationFrame(frame);observer.disconnect();stage.current?.destroy();stage.current=null}
+  return ()=>{alive=false;el.removeEventListener("webglcontextlost",onLoss);cancelAnimationFrame(frame);observer.disconnect();visibility.disconnect();stage.current?.destroy();stage.current=null}
  },[])
  const p=pointer.current
  return <div className="exhibit">
@@ -133,9 +138,14 @@ export function Atmosphere(){
      c.fillStyle='rgba(240,183,103,'+(.09+.6*r())+')';c.fillRect(x,y,.5+q,.5+q)
      if(q>.88)haze(x,y,4+r()*5,'rgba(215,143,68,.17)')
    }
-   for(let i=0;i<w*h/11;i++){
-    c.fillStyle='rgba(246,229,195,'+(r()*.03)+')';c.fillRect(r()*w,r()*h,.8,.8)
+   const grain=document.createElement('canvas')
+   grain.width=grain.height=240
+   const noise=grain.getContext('2d')!
+   for(let i=0;i<240*240/11;i++){
+    noise.fillStyle='rgba(246,229,195,'+(r()*.03)+')';noise.fillRect(r()*240,r()*240,.8,.8)
    }
+   c.fillStyle=c.createPattern(grain,'repeat')!
+   c.fillRect(0,0,w,h)
   }
   draw();window.addEventListener('resize',draw)
   return ()=>window.removeEventListener('resize',draw)

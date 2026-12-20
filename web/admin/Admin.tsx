@@ -7,8 +7,8 @@ import {Reviews} from './Reviews'
 import {Proposal} from './Proposal'
 import {Settlement} from './Settlement'
 
-export function Admin(){
- const [data,set]=useState<Data>(),[tab,setTab]=useState(location.hash==='#proposal'?4:0),[selected,open]=useState('')
+export function Admin({initial}:{initial?:Data}){
+ const [data,set]=useState(initial),[tab,setTab]=useState(location.hash==='#proposal'?4:0),[selected,open]=useState('')
  const {run,busy,notice}=useAction()
  const latest=useRef(0)
  const load=async()=>{
@@ -38,7 +38,8 @@ export function Admin(){
    window.addEventListener('pageshow',show)
    window.addEventListener('pagehide',hide)
    document.addEventListener('visibilitychange',watch)
-   run(async()=>{await check();await load()})
+   void check()
+   if(!initial)void run(load)
    return ()=>{clearTimeout(timer);window.removeEventListener('pageshow',show);window.removeEventListener('pagehide',hide);document.removeEventListener('visibilitychange',watch)}
  },[])
  const current=data?.members.find(m=>m.code===selected)

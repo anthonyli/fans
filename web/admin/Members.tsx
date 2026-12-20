@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {ArrowRight,UserPlus,Link2,Search,ChevronRight,ChevronLeft,ListFilter,Check,MailOpen,ContactRound,Plus,Settings2,Download,Eye,EyeOff} from 'lucide-react'
+import {ensureBarcode} from '../shared/barcode'
 import {renderCard,saveCard} from '../shared/engraving'
 import {Data,Member,Invitation,Reload,kinds,levels,states,call,num} from './model'
 import {Empty,Sheet,CopyField,Tier,Foil,useAction} from './Shared'
@@ -135,7 +136,7 @@ function MemberCard({member:{number,code,tier}}:{member:Member}){
     return
    }
    if(!/^\d{16}$/.test(code))throw Error('查询码不完整，无法生成条形码。')
-   if(typeof JsBarcode!=='function')throw Error('条码组件加载失败，请刷新页面后重试。')
+   await ensureBarcode()
    const card={number,code,tier}
    if(action!=='preview')return saveCard(card,action)
    holder.replaceChildren(renderCard(card,.4))

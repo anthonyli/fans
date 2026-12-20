@@ -8,6 +8,14 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">
 <script>
+if (location.hash === '#numbers') {
+  const link = document.createElement('link');
+  link.rel = 'preload';
+  link.as = 'fetch';
+  link.crossOrigin = 'anonymous';
+  link.href = '/api/card-wall';
+  document.head.append(link);
+}
 // Only count direct visits to the public site. Never include invitation URLs.
 if (location.origin === 'https://fans.sangmu.me' && !location.search &&
     (!location.hash || location.hash === '#rules')) {
@@ -24,5 +32,5 @@ if (location.origin === 'https://fans.sangmu.me' && !location.search &&
 }
 </script>
 </head>
-<body style="margin:0;background:#0d0e10"><div id="root"></div><script src="/vendor/JsBarcode.code128.min.js"></script><script src="/vendor/read-code128.min.js"></script><script type="module" src="/main.tsx"></script></body>
+<body style="margin:0;background:#0d0e10"><div id="root"></div><script type="module" src="/main.tsx"></script></body>
 </html>

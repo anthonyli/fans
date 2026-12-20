@@ -7,11 +7,12 @@ import '@fontsource/manrope/latin-500.css'
 import '@fontsource/manrope/latin-600.css'
 import {Atmosphere,Showcase} from './Showcase'
 import {Card,saveCard,serial} from '../shared/engraving'
+import {ensureBarcode} from '../shared/barcode'
 import {scanImage} from './scanner'
 import {Proofs} from './Proofs'
 import {Footer} from './Footer'
 import {Gallery} from './Gallery'
-import {CardWall} from './CardWall'
+import {CardWall,warmWall} from './CardWall'
 import {indexFor} from '../shared/editions'
 import './style.css'
 import {RewardRules} from './RewardRules'
@@ -39,7 +40,7 @@ type Account=Card&{title:string,tier:string,status:string,contribution:number}
 type Payout={base_amount:number|null,honor_amount:number|null,seat_amount:number|null,year:number,state:string,amount:number}
 type Bill={audience?:Audience|null,year?:number,amount:string,portion:string,basis:string,budget:string,history:Payout[],canApply:boolean,waiver?:{state:string,comment:string}}
 async function api<T>(path:string,data?:object):Promise<T>{
- const result=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const result=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{signal:AbortSignal.timeout?.(10000)})
  const body=await result.json()
  if(!result.ok)throw Error(body.message||'操作未完成，请重试。')
  return body
@@ -87,6 +88,7 @@ function Pick({num,onSelect,next,tier,claim}:{num:number,onSelect:(n:number)=>vo
 }
 function Register({number,finish,invite,tier}:{number:number,invite:string,tier:string,finish:(c:Card)=>void}){
  const [platform,setPlatform]=useState(''),[channel,setChannel]=useState('wechat'),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ useEffect(()=>{void ensureBarcode().catch(()=>{})},[])
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(busy)return
   const form=new FormData(e.currentTarget)
@@ -96,6 +98,7 @@ function Register({number,finish,invite,tier}:{number:number,invite:string,tier:
   if(!/^\d{6}$/.test(pin)||get('again')!==pin)return setError('请两次输入相同的 6 位数字。')
   setBusy(true);setError('')
   try{
+    await ensureBarcode()
     const card=await api<Card>('cards',{number,invite,platform:platform==='其他'?get('other'):platform,fan,channel,contact:get('contact'),pin,agreed:form.has('agree')})
     try{localStorage.setItem(recentKey,JSON.stringify([card]))}catch{}
     finish(card)
@@ -178,7 +181,7 @@ function Lookup({show,upload}:{show:(p:Account)=>void,upload:boolean}){
   try{
    const code=typeof source==='string'?source.replace(/[ -]/g,''):await scanImage(source)
    if(!/^\d{16}$/.test(code))throw Error('请输入条码下方的 16 位数字。')
-   const profile=await api<Account>('public',{code})
+   const [profile]=await Promise.all([api<Account>('public',{code}),ensureBarcode()])
    show({...profile,code})
   }catch(e){setError(errorText(e))}finally{setBusy(false)}
  }
@@ -222,6 +225,9 @@ function App(){
  }
  const proof=profile||(view==='claimed'?card:undefined)
  const home=view==='welcome',wall=view==='wall'
+ useEffect(()=>{
+   if(home)warmWall(api)
+ },[home])
  function move(to:View){
   setUpload(false);setProfile(undefined);setView(to);setLoadError('')
   history.replaceState(null,'',location.pathname+location.search+(to==='proof'?'#proof':['income','profile'].includes(to)?'#income':''))
@@ -262,7 +268,7 @@ function App(){
   <header>
    <button className="brand" aria-label="ORIGIN 首页" onClick={()=>move(card?'claimed':'welcome')}><Mark/>ORIGIN</button>
    <nav aria-label="主导航">
-    {(home||wall)&&<a href="#numbers" aria-current={wall?'page':undefined}>已选编号</a>}
+    {(home||wall)&&<a href="#numbers" aria-current={wall?'page':undefined} onPointerEnter={()=>warmWall(api)} onFocus={()=>warmWall(api)}>已选编号</a>}
     {wall?<a href="#rules">分红规则</a>:home?<button onClick={()=>{
      const rules=document.getElementById('rules')
      rules?.focus({preventScroll:true})

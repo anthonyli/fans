@@ -232,6 +232,12 @@ test('admin pages and APIs require owner access even from localhost',async t=>{
    assert.equal(await res.text(),'/login');
  }
  assert.equal((await page('/admin.js')).status,403);
+ assert.equal((await page('/admin.css')).status,403);
+ assert.match((await page('/login.js')).headers.get('cache-control'),/no-store/);
+ assert.match((await page('/assets/index-Sk25_bT7.js')).headers.get('cache-control'),/immutable/);
+ for(const path of ['/','/assets/index.js','/vendor/manrope-500.woff2']){
+   assert.doesNotMatch((await page(path)).headers.get('cache-control')||'',/immutable/);
+ }
  assert.equal((await page('/.dev.vars')).status,404);
  for(const path of ['/','/favicon.svg','/favicon.ico','/apple-touch-icon.png'])
    assert.equal(await (await page(path)).text(),path);
@@ -251,6 +257,9 @@ test('admin pages and APIs require owner access even from localhost',async t=>{
  const first=await login();
  assert.equal(await (await page('/admin',first)).text(),'/admin');
  assert.equal((await page('/admin.js',first)).status,200);
+ for(const path of ['/admin','/admin.js','/admin.css']){
+   assert.match((await page(path,first)).headers.get('cache-control'),/private, no-store/);
+ }
  assert.equal((await post('session',{},first)).status,200);
  assert.equal((await post('invite',{label:'first'},first,'https://other.invalid')).status,403);
  assert.equal((await post('invite',{label:'first'},first)).status,200);

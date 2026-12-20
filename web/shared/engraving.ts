@@ -90,11 +90,17 @@ function surface(){
  if(metal)return metal
  metal=document.createElement('canvas');metal.width=W;metal.height=H
  const c=metal.getContext('2d')!,rng=rand(4523),buf=c.createImageData(W,H)
+ // The diagonal highlight depends on x + 11/20 y. Precompute its bands
+ // and the separable radial falloff instead of three exponentials per pixel.
+ const bands=Float32Array.from({length:W*20+H*11},(_,i)=>{
+   const v=i/(20*W)
+   return 47*Math.exp(-((v-.32)**2)/.041)+23*Math.exp(-((v-1.2)**2)/.034)
+ })
+ const falloff=Float32Array.from({length:W},(_,x)=>Math.exp(-((x-CX)**2)/200000))
  for(let y=0;y<H;y++){
-  const brush=(rng()-.5)*7
+  const brush=(rng()-.5)*7,shade=9*Math.exp(-((y-CY)**2)/200000)
   for(let x=0;x<W;x++){
-   const v=(x+.55*y)/W,d=(x-CX)**2+(y-CY)**2
-   const s=18+brush+(rng()-.5)*19+47*Math.exp(-((v-.32)**2)/.041)+23*Math.exp(-((v-1.2)**2)/.034)-9*Math.exp(-d/200000)
+   const s=18+brush+(rng()-.5)*19+bands[x*20+y*11]-shade*falloff[x]
    const i=(y*W+x)*4
    buf.data[i]=s;buf.data[i+1]=s+1;buf.data[i+2]=s+3;buf.data[i+3]=255
   }
@@ -143,7 +149,7 @@ export function face(num:number,back:boolean,code?:string,extruded=false,index=0
    type(c,'REALM    /    '+['I','II','III','IV','V','VI'][index],110,342,42,7,true,index)
    type(c,levels[index],106,525,148,22,true,index)
    type(c,'Nº',110,770,65,3,true,index)
-   type(c,serial(num),224,793,181,6,true,index)
+   if(num)stampNumber(c,num,index)
    if(sample)type(c,'样卡',670,782,40,5,true,index)
    type(c,'MEMBER EDITION',113,914,28,9)
    type(c,'LTD.   1000',1360,915,30,4)
@@ -160,6 +166,28 @@ export function face(num:number,back:boolean,code?:string,extruded=false,index=0
    type(c,code?'MEMBER IDENTIFICATION':'THE FIRST THOUSAND',840,905,29,10)
  }
  c.restore()
+ return canvas
+}
+function stampNumber(c:C,num:number,index:number){
+ type(c,serial(num),224,793,181,6,true,index)
+}
+// A page of 40 cards needs at most six different engravings. Never cache backs.
+const plates=new Map<number,HTMLCanvasElement>()
+let plateFontsReady=false
+export function thumbnail(num:number,index:number){
+ const ready=document.fonts.status==='loaded'
+ if(ready!==plateFontsReady){plates.clear();plateFontsReady=ready}
+ let plate=plates.get(index)
+ if(!plate){
+   plate=face(0,false,undefined,false,index,.25,false)
+   plates.set(index,plate)
+ }
+ const canvas=document.createElement('canvas')
+ canvas.width=plate.width;canvas.height=plate.height
+ const c=canvas.getContext('2d')!
+ c.drawImage(plate,0,0)
+ c.scale(.25,.25)
+ stampNumber(c,num,index)
  return canvas
 }
 export function renderCard(card:Card,scale=1){

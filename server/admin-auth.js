@@ -60,6 +60,14 @@ export async function adminApi(req,env,action,body,ledger){
 
 export async function serveSite(req,env,url){
  const path=url.pathname;
+ // Only Vite's content-hashed public files can be reused across deployments.
+ if(/^\/assets\/[\w.-]+-[\w-]{8}\.(?:js|css|woff2?|png)$/.test(path)){
+   const asset=await env.ASSETS.fetch(req);
+   if(asset.status!==200)return asset;
+   const response=new Response(asset.body,asset);
+   response.headers.set('Cache-Control','public, max-age=31536000, immutable');
+   return response;
+ }
  if(['/','/index.html','/favicon.ico','/favicon.svg','/apple-touch-icon.png'].includes(path)||
     /^\/(assets|vendor)\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(path))
    return env.ASSETS.fetch(req);

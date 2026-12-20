@@ -5,6 +5,7 @@ export default defineConfig({
  define:{__SHARES__:JSON.stringify(globalThis.demoRewards.shares),__PROMOTION_TENTHS__:globalThis.demoRewards.promotionTenths,__LEVELS__:JSON.stringify(globalThis.demoRewards.levels)},
  build:{outDir:'../../.web',emptyOutDir:true,chunkSizeWarningLimit:700,
   rollupOptions:{
+   preserveEntrySignatures:'exports-only',
    input:{index:'web/fans/index.html',admin:'web/admin/main.tsx'},
    output:{entryFileNames:chunk=>chunk.name==='admin'?'admin.js':'assets/[name]-[hash].js'}
   }

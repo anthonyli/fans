@@ -5,10 +5,24 @@ import {serial} from '../shared/engraving'
 import {indexFor} from '../shared/editions'
 
 type Front={number:number,tier:string}
+type Api=<T>(path:string)=>Promise<T>
 const pageSize=40
+// Keep only public fronts in memory. Selection always checks the live numbers endpoint.
+let snapshot:Front[]|undefined,updated=0,pending:Promise<Front[]>|undefined
+function fetchWall(api:Api){
+ if(!pending)pending=api<Front[]>('card-wall').then(list=>{
+   snapshot=list
+   updated=Date.now()
+   return list
+ }).finally(()=>{pending=undefined})
+ return pending
+}
+export function warmWall(api:Api){
+ if(Date.now()-updated>30000)void fetchWall(api).catch(()=>{})
+}
 
-export function CardWall({api,back}:{api:<T>(path:string)=>Promise<T>,back:()=>void}){
- const [cards,setCards]=useState<Front[]>()
+export function CardWall({api,back}:{api:Api,back:()=>void}){
+ const [cards,setCards]=useState(()=>Date.now()-updated<60000?snapshot:undefined)
  const [failed,setFailed]=useState(false),[revision,refresh]=useState(0)
  const [page,setPage]=useState(0),[query,search]=useState('')
  const [selected,select]=useState<Front>()
@@ -17,7 +31,7 @@ export function CardWall({api,back}:{api:<T>(path:string)=>Promise<T>,back:()=>v
  useEffect(()=>{
    let current=true
    setFailed(false)
-   api<Front[]>('card-wall').then(list=>{
+   fetchWall(api).then(list=>{
      if(current)setCards(list)
    }).catch(()=>{if(current)setFailed(true)})
    return ()=>{current=false}

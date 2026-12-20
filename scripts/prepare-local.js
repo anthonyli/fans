@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, readFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 if(!existsSync('.dev.vars')){
   writeFileSync('.dev.vars','PIN_PEPPER='+randomBytes(32).toString('hex')+'\n',{mode:0o600,flag:'wx'});
 }
@@ -10,8 +10,15 @@ if(!/^ADMIN_TOKEN=/m.test(config))config=config.trimEnd()+'\nADMIN_TOKEN='+rando
 if(config!==previous)writeFileSync('.dev.vars',config);
 // Worker routes protect admin assets. Never publish .web as a static site.
 mkdirSync('.web/vendor',{recursive:true});
+// Warm only the public chunks shared with the fan site. Admin code still requires a session.
+const index=readFileSync('.web/index.html','utf8');
+const common=index.match(/<link rel="modulepreload"[^>]+>/g)??[];
+const fonts=readdirSync('.web/assets').filter(name=>name.endsWith('.woff2'))
+  .map(name=>`<link rel="preload" as="font" type="font/woff2" crossorigin href="/assets/${name}">`);
+writeFileSync('.web/index.html',index.replace('</head>',fonts.join('\n')+'\n</head>'));
 for(const page of ['admin','login']){
-  copyFileSync('web/'+page+'/index.html','.web/'+page+'.html');
+  const html=readFileSync('web/'+page+'/index.html','utf8');
+  writeFileSync('.web/'+page+'.html',html.replace('</title>','</title>\n'+common.join('\n')));
 }
 copyFileSync('web/admin/admin.css','.web/admin.css');
 copyFileSync('web/login/login.js','.web/login.js');

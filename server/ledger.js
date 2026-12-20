@@ -96,19 +96,22 @@ export function createLedger(env){
    const {code}=b;
    if(action==='proof-images'||action==='review-proof')return proofs.admin(action,b);
    if(action==='list'){
-     const members=await rows(`SELECT ${columns},c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
-       COALESCE(c.private_label,i.label,'') AS label,
-       COALESCE(i.kind,CASE WHEN c.status='legacy' THEN 'legacy' ELSE 'public' END) AS kind
-       FROM cards c LEFT JOIN invitations i ON i.creator_id=c.creator_id AND i.token=c.invite
-       WHERE c.creator_id=? ORDER BY c.number`);
-     const profiles=settle(members.map(forScoring),weights,0n).profiles;
-     const capacity=await sql('SELECT seats,issued,ordinary FROM invitation_capacity WHERE creator_id=?').first();
-     return reply({capacity,members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,weight:profiles[i].units/10})),
-       invitations:await rows(`SELECT i.label,i.token,i.kind,i.initial,i.title FROM invitations i LEFT JOIN cards c ON c.creator_id=i.creator_id
+     const [members,capacity,invitations,proofList,waivers,years]=await Promise.all([
+       rows(`SELECT ${columns},c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
+         COALESCE(c.private_label,i.label,'') AS label,
+         COALESCE(i.kind,CASE WHEN c.status='legacy' THEN 'legacy' ELSE 'public' END) AS kind
+         FROM cards c LEFT JOIN invitations i ON i.creator_id=c.creator_id AND i.token=c.invite
+         WHERE c.creator_id=? ORDER BY c.number`),
+       sql('SELECT seats,issued,ordinary FROM invitation_capacity WHERE creator_id=?').first(),
+       rows(`SELECT i.label,i.token,i.kind,i.initial,i.title FROM invitations i LEFT JOIN cards c ON c.creator_id=i.creator_id
          AND c.invite=i.token WHERE i.creator_id=? AND c.code IS NULL ORDER BY i.rowid DESC`),
-       proofs:await proofs.list(),
-       waivers:await rows("SELECT request_id,code,tier,reason FROM waivers WHERE creator_id=? AND state='pending'"),
-       years:await rows('SELECT year,pool,invite_pool,invite_bps,seat_limit,reserve FROM periods WHERE creator_id=? ORDER BY year DESC')});
+       proofs.list(),
+       rows("SELECT request_id,code,tier,reason FROM waivers WHERE creator_id=? AND state='pending'"),
+       rows('SELECT year,pool,invite_pool,invite_bps,seat_limit,reserve FROM periods WHERE creator_id=? ORDER BY year DESC')
+     ]);
+     const profiles=settle(members.map(forScoring),weights,0n).profiles;
+     return reply({capacity,invitations,proofs:proofList,waivers,years,
+       members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,weight:profiles[i].units/10}))});
    }
    if(action==='limit'){
      if(!Number.isInteger(b.seats)||b.seats<0||b.seats>1000)return fail('受邀上限应为 0 到 1000 的整数。');

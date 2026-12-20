@@ -31,7 +31,7 @@ export async function scanImage(file:File){
  const image=new Image();
  image.src=URL.createObjectURL(file);
  try{
-   await image.decode();
+   await Promise.all([image.decode(),import('../../vendor/read-code128.min.js')]);
    const scale=Math.min(1,2000/Math.max(image.naturalWidth,image.naturalHeight));
    const w=Math.round(image.naturalWidth*scale),h=Math.round(image.naturalHeight*scale);
    const canvas=document.createElement('canvas');
