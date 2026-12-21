@@ -3,9 +3,45 @@
   "main": "server/worker.js",
   "compatibility_date": "2026-01-01",
   "workers_dev": false,
-  "assets": { "directory": "./.web", "binding": "ASSETS", "run_worker_first": true },
-  "vars": { "CREATOR_ID": "personal" },
+  "assets": {
+    "directory": "./.web",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "vars": {
+    "CREATOR_ID": "personal",
+    "COFFEE_OWNER_ID": "personal"
+  },
+  "services": [
+    {
+      "binding": "COFFEE_ADMIN",
+      "service": "coffee-local",
+      "entrypoint": "CoffeeAdmin"
+    }
+  ],
   "d1_databases": [
-    { "binding": "DB", "database_name": "fans-local", "database_id": "00000000-0000-4000-8000-000000000001" }
+    {
+      "binding": "DB",
+      "database_name": "fans-local",
+      "database_id": "00000000-0000-4000-8000-000000000001"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "BOOKING_LIMIT",
+      "namespace_id": "8793",
+      "simple": {
+        "limit": 6,
+        "period": 60
+      }
+    },
+    {
+      "name": "HISTORY_LIMIT",
+      "namespace_id": "8794",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
   ]
 }

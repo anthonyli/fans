@@ -10,7 +10,7 @@ const args=process.argv.slice(2);
 const remote=args.includes('--remote');
 const [action,file]=args.filter(a=>a!=='--remote');
 const config='wrangler.remote.json';
-const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','proofs'];
+const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','proofs'];
 const migrations=readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort();
 const flags=remote?['--remote','--config',config]:['--local'];
 if(process.env.FANS_STATE&&!remote)flags.push('--persist-to',process.env.FANS_STATE);
@@ -115,6 +115,8 @@ function main(){
    cfg.name='fans-personal';
    cfg.d1_databases[0]={binding:'DB',database_name:'fans-personal',database_id:file};
    cfg.vars.ALLOW_REMOTE='1';
+   cfg.vars.COFFEE_SHARED='1';
+   delete cfg.services;
    writeFileSync(config,JSON.stringify(cfg,null,2)+'\n',{flag:'wx'});return;
  }
  if(remote){
@@ -134,7 +136,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0011_member_label.sql'&&[4,5,6,7,8,9,10].includes(version)&&
+   if(migrations.at(-1)==='0012_bookings.sql'&&[4,5,6,7,8,9,10,11].includes(version)&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -144,7 +146,8 @@ function main(){
      if(version<9)data.tables.periods=data.tables.periods.map(row=>({...row,reserve:null,seat_limit:null}));
      if(version<9)data.tables.payouts=data.tables.payouts.map(row=>({...row,base_amount:null,honor_amount:null,seat_amount:null}));
      if(version<10)data.tables.cards=data.tables.cards.map(row=>({...row,identity_key:null}));
-     data.tables.cards=data.tables.cards.map(row=>({...row,private_label:null}));
+     if(version<11)data.tables.cards=data.tables.cards.map(row=>({...row,private_label:null}));
+     data.tables.bookings=[];
      data.schema=migrations;
    }
    const sql=validate(data);

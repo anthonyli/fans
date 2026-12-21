@@ -1,14 +1,16 @@
 import {useEffect,useRef,useState} from 'react'
-import {UsersRound,Files,BadgePercent,Wallet,Calculator,ArrowUpRight,LogOut,RefreshCw,ShieldCheck} from 'lucide-react'
+import {UsersRound,Files,BadgePercent,Wallet,Calculator,ArrowUpRight,LogOut,RefreshCw,ShieldCheck,CalendarDays} from 'lucide-react'
 import {Data,call,leave} from './model'
 import {useAction,Sheet} from './Shared'
 import {Members,MemberEditor} from './Members'
 import {Reviews} from './Reviews'
 import {Proposal} from './Proposal'
 import {Settlement} from './Settlement'
+import {Bookings} from './Bookings'
 
 export function Admin({initial}:{initial?:Data}){
- const [data,set]=useState(initial),[tab,setTab]=useState(location.hash==='#proposal'?4:0),[selected,open]=useState('')
+ const [data,set]=useState(initial),[tab,setTab]=useState(location.hash==='#proposal'?4:location.hash==='#bookings'?5:0),[selected,open]=useState('')
+ const [refreshBookings,refresh]=useState(0)
  const {run,busy,notice}=useAction()
  const latest=useRef(0)
  const load=async()=>{
@@ -44,18 +46,24 @@ export function Admin({initial}:{initial?:Data}){
  },[])
  const current=data?.members.find(m=>m.code===selected)
  const counts=[0,data?.proofs.filter(p=>p.state==='pending').length,data?.waivers.length,0]
- const tabs=['成员与邀请','贡献审核','免折扣申请','年度结算','方案试算']
+ const tabs=['成员与邀请','贡献审核','免折扣申请','年度结算','方案试算','咨询预约']
+ const icons=[UsersRound,Files,BadgePercent,Wallet,Calculator,CalendarDays]
+ const page=tab===5&&!data?.coffeeEnabled?0:tab
  return <>
   <header className="mast"><div className="wrap">
    <div className="brand"><svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="19" fill="none" stroke="currentColor"/>{Array.from({length:8},(_,i)=><path key={i} transform={'rotate('+45*i+' 26 26)'} d={i%2?'M26 10L30 22L26 26L22 22Z':'M26 0L30 22L26 26L22 22Z'}/>)}</svg>ORIGIN</div>
-   <nav aria-label="后台导航">{[UsersRound,Files,BadgePercent,Wallet,Calculator].map((Icon,i)=><button key={i} aria-current={tab===i?'page':undefined} onClick={()=>{setTab(i);history.replaceState(null,'',location.pathname+(i===4?'#proposal':''))}}><Icon/>{tabs[i]}{!!counts[i]&&<b>{counts[i]}</b>}</button>)}</nav>
-   <div className="tools"><a href="/" target="_blank" rel="noopener">粉丝页面<ArrowUpRight/></a><button className="icon" disabled={busy} aria-label="刷新" title="刷新" onClick={()=>run(load,'已刷新')}><RefreshCw/></button>
+   <nav aria-label="后台导航" className={data?.coffeeEnabled?'with-bookings':''}>{(data?.coffeeEnabled?[0,5,1,2,3,4]:[0,1,2,3,4]).map(i=>{
+     const Icon=icons[i]
+     return <button key={i} aria-current={page===i?'page':undefined} onClick={()=>{setTab(i);history.replaceState(null,'',location.pathname+(i===4?'#proposal':i===5?'#bookings':''))}}><Icon/>{tabs[i]}{!!counts[i]&&<b>{counts[i]}</b>}</button>
+   })}</nav>
+   <div className="tools"><a href="/" target="_blank" rel="noopener">粉丝页面<ArrowUpRight/></a><button className="icon" disabled={busy} aria-label="刷新" title="刷新" onClick={()=>page===5?refresh(n=>n+1):run(load,'已刷新')}><RefreshCw/></button>
     <button className="icon" title="退出登录" aria-label="退出登录" onClick={()=>run(async()=>{await call('logout');leave()})}><LogOut/></button></div>
   </div></header>
   <main className="wrap">
    {notice&&<div className="toast">{notice}</div>}
    {!data?busy&&<div className="skeleton">正在加载成员资料…</div>:<>
-    {tab===0&&<Members data={data} open={open} reload={load}/>}
+    {page===0&&<Members data={data} open={open} reload={load}/>}
+    {page===5&&<Bookings refresh={refreshBookings}/>}
     {(tab===1||tab===2)&&<Reviews key={tab} data={data} open={open} reload={load} waiver={tab===2}/>}
     {tab===3&&<Settlement data={data} open={open} reload={load}/>}
     {tab===4&&<Proposal limit={data.capacity.seats}/>}

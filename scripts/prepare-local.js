@@ -31,3 +31,9 @@ for(const [family,weight] of [['manrope',500],['manrope',600],['cormorant-garamo
   copyFileSync('node_modules/@fontsource/'+family+'/files/'+family+'-latin-'+weight+'-normal.woff2',
     '.web/vendor/'+family+'-'+weight+'.woff2');
 }
+
+// Copy only public files. Coffee's security headers are applied by serveCoffee.
+mkdirSync('.web/coffee',{recursive:true});
+for(const name of ['index.html','style.css','app.js','history.js','wechat.png','icon.svg']){
+  copyFileSync('node_modules/coffee/public/'+name,'.web/coffee/'+name);
+}

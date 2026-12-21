@@ -1,3 +1,4 @@
+import {sharedCoffee,coffeeAdmin} from './coffee.js';
 import '../shared/rewards.js';
 import {proofActions} from './proofs.js';
 const {settle,settleGroups,levels,weights,money,fmt}=globalThis.demoRewards;
@@ -14,6 +15,7 @@ function forScoring(m){
 }
 export function createLedger(env){
  const id=env.CREATOR_ID,db=env.DB;
+ const coffeeEnabled=sharedCoffee(env)||(!!env.COFFEE_ADMIN && !!id && id===env.COFFEE_OWNER_ID);
  const sql=(q,...params)=>db.prepare(q).bind(id,...params);
  const rows=async(...args)=>(await sql(...args).all()).results;
  const proofs=proofActions({id,db,sql,rows,reply,fail,text});
@@ -94,6 +96,16 @@ export function createLedger(env){
  }
  async function admin(action,b){
    const {code}=b;
+   if(action==='bookings'||action==='booking-update'){
+     if(!coffeeEnabled)return fail('未开通预约管理。',404);
+     const {status,page,id,slot,decision}=b;
+     try{
+       const result=await coffeeAdmin(env,{action,status,page,id,slot,decision});
+       if(result.headers.get('content-type')?.includes('application/json') && [200,400,409].includes(result.status))
+         return reply(await result.json(),result.status);
+     }catch{/* Keep other admin features available if Coffee is offline. */}
+     return fail('暂时连不上 Coffee，请检查预约服务后刷新。',503);
+   }
    if(action==='proof-images'||action==='review-proof')return proofs.admin(action,b);
    if(action==='list'){
      const [members,capacity,invitations,proofList,waivers,years]=await Promise.all([
@@ -110,7 +122,7 @@ export function createLedger(env){
        rows('SELECT year,pool,invite_pool,invite_bps,seat_limit,reserve FROM periods WHERE creator_id=? ORDER BY year DESC')
      ]);
      const profiles=settle(members.map(forScoring),weights,0n).profiles;
-     return reply({capacity,invitations,proofs:proofList,waivers,years,
+     return reply({capacity,invitations,proofs:proofList,waivers,years,coffeeEnabled,
        members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,weight:profiles[i].units/10}))});
    }
    if(action==='limit'){

@@ -48,6 +48,11 @@ p{color:#c1bcb3;font-size:15px;line-height:1.95;margin:18px 0 25px;overflow-wrap
 .primary:hover:not(:disabled){transform:translateY(-2px);color:#251a10;filter:brightness(1.08)}
 .hero{min-width:240px;min-height:60px;justify-content:space-between;letter-spacing:.16em;padding:0 27px;font-size:16px;border-radius:7px}
 .hero svg{width:23px;height:23px}
+.home-actions{display:flex;align-items:center;gap:clamp(14px,2vw,30px)}
+.coffee{color:#ead4b4;gap:7px;font-size:14px;white-space:nowrap;min-height:44px}
+.home-actions:has(.coffee) .hero{min-width:0;width:240px}
+@media(max-width:820px){.home-actions{justify-content:center}.home-actions:has(.coffee) .hero{max-width:52%}}
+@media(max-width:365px){.coffee{font-size:13px;gap:5px}.home-actions .hero{letter-spacing:.04em;gap:4px}}
 .invitation{font-size:13px;letter-spacing:.02em;margin-top:7px;color:#b1aaa0;line-height:44px}
 .invitation button{color:var(--gold);min-height:44px;padding-inline:4px;text-decoration:underline;text-underline-offset:5px}
 .claim-dialog label{font-size:14px;color:var(--gold)}

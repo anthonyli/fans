@@ -1,3 +1,4 @@
+import {serveCoffee} from './coffee.js';
 import {createLedger,reply,fail,text} from './ledger.js';
 import {adminApi,serveSite} from './admin-auth.js';
 import {parsePhoneNumberFromString} from 'libphonenumber-js/max';
@@ -115,6 +116,7 @@ export default {
    const url=new URL(req.url);
    if(!localHost(url.hostname)&&env.ALLOW_REMOTE!=='1')return fail('仅限本地。',403);
    try{
+     if(url.pathname==='/coffee'||url.pathname.startsWith('/coffee/'))return await serveCoffee(req,env,url);
      if(!url.pathname.startsWith('/api/'))return await serveSite(req,env,url);
      return await api(req,env,url.pathname)
    }

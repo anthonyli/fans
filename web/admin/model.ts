@@ -9,7 +9,7 @@ export type Review={code:string,request_id:string}
 export type Proof=Review&{has_images:number,description:string,created:string,state:'pending'|'approved'|'returned',comment:string,score:number}
 export type Waiver=Review&{tier:number,reason:string}
 export type Year={year:number,seat_limit:number|null,reserve:number|null,pool:number,invite_pool:number|null}
-export type Data={capacity:{seats:number,issued:number,ordinary:number},members:Member[],invitations:Invitation[],proofs:Proof[],waivers:Waiver[],years:Year[]}
+export type Data={coffeeEnabled?:boolean,capacity:{seats:number,issued:number,ordinary:number},members:Member[],invitations:Invitation[],proofs:Proof[],waivers:Waiver[],years:Year[]}
 export type Reload=()=>Promise<void>
 export const num=(n:number)=>'#'+String(n).padStart(4,'0')
 export const yuan=(n:number)=>'¥'+(n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})

@@ -1,7 +1,7 @@
 import {type Audience,groupNames,shares} from '../shared/groups'
 import {useState,useEffect,useRef,FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {ArrowRight,ArrowLeft,ChevronLeft,ChevronRight,Download,ScanLine,Camera,Image as Picture,FileText,Shuffle,LockKeyhole,Search,EyeOff,Check,ChevronDown,X,ShieldCheck} from 'lucide-react'
+import {Coffee,ArrowRight,ArrowLeft,ChevronLeft,ChevronRight,Download,ScanLine,Camera,Image as Picture,FileText,Shuffle,LockKeyhole,Search,EyeOff,Check,ChevronDown,X,ShieldCheck} from 'lucide-react'
 import '@fontsource/cormorant-garamond/latin-500.css'
 import '@fontsource/manrope/latin-500.css'
 import '@fontsource/manrope/latin-600.css'
@@ -199,6 +199,9 @@ function publicView():View{
  if(location.hash==='#pick'&&!incoming)return 'pick'
  return location.hash==='#numbers'?'wall':location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome'
 }
+const coffeeUrl=import.meta.env.VITE_COFFEE_URL ||
+ (['localhost','127.0.0.1'].includes(location.hostname)?'http://127.0.0.1:8793/':'')
+
 function App(){
  const [view,setView]=useState<View>(publicView)
  useEffect(()=>{
@@ -286,7 +289,10 @@ function App(){
      <h1>致最早的你</h1>
      <div className="signature"><i/>THE FIRST THOUSAND</div>
      <p>谢谢你，在最开始的时候就来了。<br/>这张身份卡，献给最早同行的 1,000 人。</p>
-     <button className="primary hero" disabled={checking} onClick={()=>invite||incoming?claim(invite||incoming):move('pick')}>{checking?'正在验证…':'领取身份卡'}<ArrowRight/></button>
+     <div className="home-actions">
+      <button className="primary hero" disabled={checking} onClick={()=>invite||incoming?claim(invite||incoming):move('pick')}>{checking?'正在验证…':'领取身份卡'}<ArrowRight/></button>
+      {coffeeUrl&&<a href={coffeeUrl} className="coffee" target="_blank" rel="noopener noreferrer"><Coffee aria-hidden="true"/>约桑木喝咖啡</a>}
+     </div>
      <div className="invitation">{invite||incoming?'已带入专属邀请，验证后即可选号。':<>有专属邀请？<button onClick={askCode}>输入专属邀请码</button></>}</div>
     </>}
     {view==='pick'&&<Pick tier={tier} claim={askCode} num={number} onSelect={select} next={()=>move('register')}/>}
