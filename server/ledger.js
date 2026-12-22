@@ -67,6 +67,8 @@ export function createLedger(env){
        income>1000000000000||!Number.isInteger(bps)||bps<1||bps>10000)return fail('检查年度、净收益和回馈比例。');
    if(await sql('SELECT year FROM periods WHERE creator_id=? AND year=?',year).first())return fail('该年度已结算，不能重复生成账单。',409);
    const version=await revision();
+   if(body.fromLedger===true&&(await revenue.dividendTotal(year).first()).cents!==income)
+     return fail('计入分红的金额已变化，请刷新账本后重新预览。',409);
    const members=await rows('SELECT '+columns+' FROM cards c WHERE c.creator_id=? ORDER BY c.number');
    if(members.some(m=>m.status==='review'))return fail('还有待复核的关注状态，请先处理。');
    const eligible=members.filter(m=>['active','left'].includes(m.status));

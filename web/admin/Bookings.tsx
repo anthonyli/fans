@@ -82,14 +82,16 @@ export function Bookings({refresh}:{refresh:number}){
          </>}
          {status==='confirmed'&&!item.payment&&<form className="receive" onSubmit={event=>{
            event.preventDefault()
-           const day=new FormData(event.currentTarget).get('day')
-           if(!window.confirm('已收到 ¥'+item.price+'？确认后，公开账本将显示 '+day+' 的付费咨询收入。'))return
+           const fields=new FormData(event.currentTarget)
+           const day=fields.get('day'),dividend=fields.has('dividend')
+           if(!window.confirm('已收到 ¥'+item.price+'？确认后，公开账本将显示 '+day+' 的付费咨询收入，'+(dividend?'计入分红。':'不计入分红。')))return
            run(async()=>{
-             await call('revenue-booking',{id:item.id,slot:item.slot,price:item.price,page,day})
+             await call('revenue-booking',{id:item.id,slot:item.slot,price:item.price,page,day,dividend})
              reload(n=>n+1)
            },'收款已记入公开账本。')
          }}>
            <label>到账日期<input name="day" type="date" required max={beijingDate()} defaultValue={beijingDate()}/></label>
+           <label className="dividend-option"><input type="checkbox" name="dividend" defaultChecked/>计入分红</label>
            <button className="primary" disabled={busy}>确认收款并入账</button>
          </form>}
          <button className="subtle" disabled={busy} onClick={()=>decide(item,'cancel')}>取消预约</button>

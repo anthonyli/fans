@@ -6,7 +6,7 @@ export {sources}
 export type Entry={day:string,source:keyof typeof sources,cents:number}
 const periods={total:'累计收入',year:'今年收入',month:'本月收入',today:'今日收入'}
 type Totals=Record<keyof typeof periods,number>
-export type Report<T=Entry>={date:string,totals:Totals,breakdown:Omit<Entry,'day'>[],items:T[],pages:number}
+export type Report<T=Entry>={dividendYear?:number,date:string,totals:Totals,breakdown:Omit<Entry,'day'>[],items:T[],pages:number}
 export const beijingDate=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10)
 export const amount=(cents:number)=>(cents<0?'−':'')+'¥'+(Math.abs(cents)/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2})
 

@@ -294,7 +294,7 @@ article p{white-space:pre-wrap;color:#ddd7cd;margin:16px 0}
 .secondary.reject{color:#ffbcab;background:#3b2522;border-color:#b96c5e88}
 .secondary.reject:hover:not(:disabled){background:#502d28;color:#ffd1c5;border-color:#dc907f}
 
-.receipt-line{display:grid;grid-template-columns:110px 1fr auto auto;align-items:center;gap:32px;padding:14px 0}
+.receipt-line{display:grid;grid-template-columns:110px 1fr auto auto auto;align-items:center;gap:24px;padding:14px 0}
 .receipt-line time,.receipt-line small{color:var(--dim)}
 .receipt-line small{display:block;margin-top:4px}
 .receipt-line div:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}
@@ -307,9 +307,24 @@ article p{white-space:pre-wrap;color:#ddd7cd;margin:16px 0}
 @media(min-width:1151px){nav.with-bookings{gap:clamp(10px,1.35vw,23px)}}
 @media(max-width:740px){
  .receipt-line{grid-template-columns:1fr auto;gap:6px 12px}
- .receipt-line time,.receipt-actions{grid-column:1/-1}
- .receipt-actions{justify-content:flex-end;gap:24px}
+ .receipt-line time{grid-column:1/-1}
+ .receipt-actions{justify-content:flex-end;gap:14px}
  .receive input[type=date]{min-width:0;width:100%;font-size:16px}
  .receive{flex-wrap:wrap;gap:12px}
  .receive label,.receive button{width:100%}
+}
+
+.dividend-option,.receive .dividend-option{display:inline-flex;align-items:center;gap:8px;min-height:42px;cursor:pointer;white-space:nowrap}
+.dividend-option input[type=checkbox]{width:18px;height:18px;min-width:18px;min-height:18px;flex:none;margin:0;padding:0;accent-color:var(--gold);cursor:pointer}
+.dividend-option:has(:checked){color:var(--gold)}
+.ledger-fill{display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;margin-top:14px}
+@media(max-width:420px){
+ .receipt-line{grid-template-columns:minmax(0,1fr) auto}
+ .receipt-actions{gap:10px;font-size:13px}
+ .receipt-line .dividend-option{gap:5px;font-size:13px}
+ .receipt-line .dividend-option,.receipt-actions{min-height:44px}
+}
+@media(max-width:365px){
+ .receipt-line .dividend-option,.receipt-actions{grid-column:1/-1}
+ .receipt-actions{justify-content:space-between}
 }

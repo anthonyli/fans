@@ -4,7 +4,7 @@ import {amount,beijingDate,Entry,Report,sources,TotalsRow,useReport} from '../sh
 import {call} from './model'
 import {Empty,Sheet,useAction} from './Shared'
 
-type Receipt=Entry&{id:number,version:number,booking_id:number|null,note:string,refunded_on:string|null}
+type Receipt=Entry&{dividend:boolean,id:number,version:number,booking_id:number|null,note:string,refunded_on:string|null}
 type Edit={mode:'create'}|{mode:'edit'|'refund'|'delete',row:Receipt}
 const load=(page:number)=>call<Report<Receipt>>('revenue',{page})
 const titles={create:'记一笔收入',edit:'修改收入',refund:'登记退款',delete:'删除记录'}
@@ -30,7 +30,7 @@ function Editor({edit,close,saved,coffeeEnabled}:{edit:Edit,close:()=>void,saved
          const [yuan,fen='']=String(fields.get('amount')).split('.')
          const cents=Number(yuan)*100+Number(fen.padEnd(2,'0'))
          if(!cents)throw Error('请填写大于 0 的到账金额。')
-         await call('revenue-'+mode,{...key,day,cents,source:fields.get('source'),note:fields.get('note')})
+         await call('revenue-'+mode,{...key,day,cents,source:fields.get('source'),note:fields.get('note'),dividend:fields.has('dividend')})
        }
        saved()
      })
@@ -49,6 +49,8 @@ function Editor({edit,close,saved,coffeeEnabled}:{edit:Edit,close:()=>void,saved
          readOnly={!!row?.booking_id} defaultValue={row?(row.cents/100).toFixed(2):''}
          pattern="[0-9]{1,9}([.][0-9]{1,2})?" title="请输入正数，最多九位整数、两位小数"/></label>
        <label>到账日期<input name="day" type="date" required defaultValue={row?.day||today} max={row?.refunded_on||today}/></label>
+       <label className="dividend-option"><input type="checkbox" name="dividend" defaultChecked={row?.dividend??true}/>计入分红</label>
+       <small>取消勾选后仍会公开这笔收入，年度分红计算会排除它。</small>
        <label>内部备注（选填）<input name="note" defaultValue={row?.note} maxLength={200} placeholder="仅后台可见"/></label>
        <small>保存后，所有人都能看到日期、来源和金额。{!row&&coffeeEnabled&&'Coffee 预约请在「咨询预约」里确认收款，避免重复记账。'}</small>
       </>}
@@ -63,17 +65,28 @@ function Editor({edit,close,saved,coffeeEnabled}:{edit:Edit,close:()=>void,saved
 export function Revenue({refresh,coffeeEnabled}:{refresh:number,coffeeEnabled:boolean}){
  const {report,status,pager,reload,go}=useReport(load,refresh)
  const [edit,open]=useState<Edit>()
+ const {busy,run,notice}=useAction()
+ function toggle({id,version,dividend}:Receipt){
+   run(async()=>{
+     await call('revenue-dividend',{id,version,dividend:!dividend})
+     reload()
+   },dividend?'已从分红计算中排除，公开收入不变。':'已计入分红。')
+ }
  return <>
    <div className="title">
      <div className="bar"><h1>公开账本</h1>
        <button className="primary" onClick={()=>open({mode:'create'})}><Plus/>记一笔收入</button>
      </div>
-     <p>只记录实际到账的自媒体收入。退款按退款日期扣减，不影响年度结算。　<a href="/#ledger" target="_blank" rel="noopener">查看公开页<ArrowUpRight/></a></p>
+     <p>所有收入都会公开。只有勾选的收入计入分红，退款按退款日扣减。　<a href="/#ledger" target="_blank" rel="noopener">查看公开页<ArrowUpRight/></a></p>
    </div>
+   {notice}
    {status}
    {report&&<>
      <TotalsRow totals={report.totals}/>
-     <h2>收款记录</h2>
+     <div className="bar">
+       <h2>收款记录</h2>
+       <span>今年计入分红　<strong className="gold-sum">{amount(report.dividendYear!)}</strong></span>
+     </div>
      <section className="ledger" aria-label="收款记录">
        {!report.items.length&&<Empty title="暂无收入记录" hint="收到第一笔款项后，在这里记账。"/>}
        {report.items.map(row=><article className="receipt-line" key={row.id}>
@@ -82,10 +95,12 @@ export function Revenue({refresh,coffeeEnabled}:{refresh:number,coffeeEnabled:bo
            {row.note&&<small>{row.note}</small>}
          </div>
          <div><strong>{amount(row.cents)}</strong>{row.refunded_on&&<small>{row.refunded_on} 已退款</small>}</div>
+         <label className="dividend-option"><input type="checkbox" checked={row.dividend} disabled={busy}
+           onChange={()=>toggle(row)}/>计入分红</label>
          <div className="receipt-actions">
-           <button onClick={()=>open({mode:'edit',row})}>修改</button>
-           <button onClick={()=>open({mode:'refund',row})}>{row.refunded_on?'撤销退款':'登记退款'}</button>
-           <button onClick={()=>open({mode:'delete',row})}>删除</button>
+           <button disabled={busy} onClick={()=>open({mode:'edit',row})}>修改</button>
+           <button disabled={busy} onClick={()=>open({mode:'refund',row})}>{row.refunded_on?'撤销退款':'登记退款'}</button>
+           <button disabled={busy} onClick={()=>open({mode:'delete',row})}>删除</button>
          </div>
        </article>)}
        {pager}

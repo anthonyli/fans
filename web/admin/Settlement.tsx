@@ -1,11 +1,12 @@
 import {useState,useEffect} from 'react'
+import {beijingDate} from '../shared/Revenue'
 import {ArrowRight} from 'lucide-react'
 import {Data,Reload,call,yuan,num} from './model'
 import {Empty,useAction} from './Shared'
 import {type Audience,groupNames,shares} from '../shared/groups'
 const poolLabels={base:'基础',honor:'荣誉',seat:'受邀专享'}
 type Plan={summary:Array<{key:keyof typeof shares,count:number,amount:number,held:number}>,seats:number,reserve:number,
- year:number,income:number,bps:number,snapshot:string,pool:number,
+ year:number,income:number,fromLedger:boolean,bps:number,snapshot:string,pool:number,
  lines:Array<{number:number,basis:string,base:number,honor:number,seat:number,amount:number}>}
 const names={due:'待联系',contacted:'已联系',sent:'已转账',confirmed:'已确认'}
 const next={due:'contacted',contacted:'sent',sent:'confirmed',confirmed:null} as const
@@ -13,6 +14,20 @@ type Bill={base_amount:number|null,honor_amount:number|null,seat_amount:number|n
 export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>void,reload:Reload}){
  const [plan,set]=useState<Plan>(),[year,pick]=useState(data.years[0]?.year),[rows,list]=useState<Bill[]>([])
  const {run,busy,notice}=useAction()
+ const [draftYear,setYear]=useState(()=>beijingDate().slice(0,4))
+ const [manual,setManual]=useState<string>()
+ const [ledger,setLedger]=useState<number|null>()
+ const [revision,retry]=useState(0)
+ const validYear=/^2[01][0-9]{2}$/.test(draftYear)
+ const income=manual??(ledger==null?'':(ledger/100).toFixed(2))
+ useEffect(()=>{
+   let active=true
+   setLedger(undefined)
+   if(validYear)call<{cents:number}>('revenue-dividends',{year:Number(draftYear)})
+     .then(({cents})=>{if(active)setLedger(cents)})
+     .catch(()=>{if(active)setLedger(null)})
+   return ()=>{active=false}
+ },[draftYear,validYear,data,revision])
  const saved=data.years.find(y=>y.year===year)
  const members=new Map(data.members.map(m=>[m.code,m]))
  useEffect(()=>{
@@ -23,9 +38,9 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
  },[year,data])
  function finalize(){
   if(!plan||!confirm('确认锁定 '+plan.year+' 年账单？应发 '+yuan(plan.pool-plan.reserve)+'，备用奖池新增 '+yuan(plan.reserve)+'。确认后金额不可更改，不会自动转账。'))return
-  const {year,snapshot,bps,income}=plan
+  const {year,snapshot,bps,income,fromLedger}=plan
   set(undefined)
-  run(async()=>{await call('finalize',{year,snapshot,bps,income});await reload();pick(year)},'年度账单已锁定')
+  run(async()=>{await call('finalize',{year,snapshot,bps,income,fromLedger});await reload();pick(year)},'年度账单已锁定')
  }
  return <>
   <div className="title"><h1>年度结算</h1><p>基础 20% 按 1,000 席，荣誉 40% 按权重，专享 40% 按 {data.capacity.seats} 个受邀名额。结余留作备用。</p></div>
@@ -40,14 +55,21 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
    <form onInput={()=>set(undefined)} onSubmit={e=>{
     e.preventDefault()
     const f=new FormData(e.currentTarget)
-    const values={year:Number(f.get('year')),income:Math.round(Number(f.get('income'))*100),bps:Math.round(Number(f.get('bps'))*100)}
+    const values={year:Number(f.get('year')),fromLedger:manual===undefined,income:Math.round(Number(f.get('income'))*100),bps:Math.round(Number(f.get('bps'))*100)}
     set(undefined)
     run(async()=>{const result=await call<Plan>('preview',values);set({...result,...values})})
    }}>
-    <fieldset disabled={busy}><label>年度<input type="number" name="year" required min="2000" max="2199" defaultValue={new Date().getFullYear()}/></label>
-    <label>可分配净收益（元）<input type="number" name="income" required placeholder="输入净收益" min=".01" step=".01" max="10000000000"/></label>
+    <fieldset disabled={busy}><label>年度<input type="number" name="year" required min="2000" max="2199" value={draftYear} onChange={e=>{setYear(e.target.value);setLedger(undefined);setManual(undefined)}}/></label>
+    <label>可分配净收益（元）<input type="number" name="income" value={income} onChange={e=>setManual(e.target.value)} required placeholder="输入净收益" min=".01" step=".01" max="10000000000"/></label>
     <label>回馈比例（%）<input name="bps" type="number" min=".01" step=".01" max="100" required defaultValue="30"/></label>
     <button className="primary">预览分配<ArrowRight/></button></fieldset>
+    {validYear&&<div className="ledger-fill">
+     <small aria-live="polite">{ledger===undefined?'正在汇总账本…':ledger===null?'账本加载失败，可以重试或手动填写。':
+       draftYear+' 年计入分红 '+yuan(ledger)+'，已扣除对应退款。'+(manual===undefined?'可按实际净收益调整。':'当前使用手动金额。')}</small>
+     {(manual!==undefined||ledger===null)&&<button type="button" className="subtle" disabled={busy} onClick={()=>{
+       set(undefined);setManual(undefined);setLedger(undefined);retry(n=>n+1)
+     }}>{ledger===null?'重试':'恢复账本金额'}</button>}
+    </div>}
    </form>
    {!data.members.length&&<p>还没有人领卡。先在「成员与邀请」分享领卡地址，核验后再结算。</p>}
    {notice}
