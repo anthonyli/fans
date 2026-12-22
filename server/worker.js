@@ -4,6 +4,7 @@ import {adminApi,serveSite} from './admin-auth.js';
 import {parsePhoneNumberFromString} from 'libphonenumber-js/max';
 const utf8=new TextEncoder();
 const localHost=host=>['localhost','127.0.0.1','[::1]'].includes(host);
+const digitsOfLength=length=>Array.from(crypto.getRandomValues(new Uint8Array(length/2)),n=>String(n%100).padStart(2,'0')).join('');
 const pinValid=pin=>typeof pin==='string'&&/^\d{6}$/.test(pin);
 const claimField=(value,max)=>text(text(value,max).normalize('NFKC').replace(/\p{Cf}/gu,''),max);
 function wechatContact(value){
@@ -34,10 +35,10 @@ async function api(req,env,path){
  if(path==='/api/card-wall'&&req.method==='GET'){
    const {levels,tierFor}=globalThis.demoRewards;
    const {results}=await sql(`SELECT c.number,c.initial,
-     CASE WHEN c.status IN ('active','left') THEN COALESCE((
+     COALESCE((
        SELECT SUM(p.score) FROM points p WHERE p.creator_id=c.creator_id AND p.code=c.code
-     ),0) ELSE 0 END AS score
-     FROM cards c WHERE c.creator_id=? ORDER BY c.number`).bind(id).all();
+     ),0) AS score
+     FROM cards c WHERE c.creator_id=? AND c.status IN ('active','left') ORDER BY c.number`).bind(id).all();
    return reply(results.map(({number,initial,score})=>({number,tier:levels[tierFor(initial,score)].name})));
  }
  if(req.method!=='POST'||req.headers.get('content-type')!=='application/json')return fail('请求格式错误。');
@@ -76,23 +77,35 @@ async function api(req,env,path){
    const shared=body.invite===undefined||body.invite===''||body.invite===null;
    const grant=shared?{initial:0,title:''}:invite&&await sql('SELECT initial,title FROM invitations WHERE creator_id=? AND token=?').bind(id,invite).first();
    if(!grant)return fail('专属邀请无效，请核对邀请码。',403);
-   const barcode=Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>String(n%100).padStart(2,'0')).join('');
+   const barcode=digitsOfLength(16),receipt=digitsOfLength(20);
    const salt=crypto.randomUUID();
    const verifier=await verifyPin(env,barcode,salt,pin);
-   const created=await sql(`INSERT INTO cards(creator_id,code,number,salt,verifier,platform,fan,channel,contact,invite,initial,title,status,joined_at)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP
+   const created=await sql(`INSERT INTO cards(creator_id,code,number,salt,verifier,platform,fan,channel,contact,invite,initial,title,status,joined_at,receipt)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'pending',CURRENT_TIMESTAMP,?
       WHERE ${shared?'EXISTS(SELECT 1 FROM invitation_capacity WHERE creator_id=? AND issued+ordinary<1000)'
           :'EXISTS(SELECT 1 FROM invitations WHERE creator_id=? AND token=?)'}
+      AND NOT EXISTS(SELECT 1 FROM rejected_cards WHERE creator_id=? AND (code=? OR receipt=?))
       ON CONFLICT DO NOTHING RETURNING number`)
-      .bind(id,barcode,number,salt,verifier,platform,fan,channel,contact,shared?null:invite,grant.initial,grant.title,id,...(shared?[]:[invite])).first();
+      .bind(id,barcode,number,salt,verifier,platform,fan,channel,contact,shared?null:invite,grant.initial,grant.title,receipt,id,...(shared?[]:[invite]),id,barcode,receipt).first();
    if(!created){
      const duplicate=await sql(`SELECT 1 FROM cards WHERE creator_id=? AND
        ((platform=? COLLATE NOCASE AND fan=? COLLATE NOCASE) OR (channel=? AND contact=? COLLATE NOCASE))`)
        .bind(id,platform,fan,channel,contact).first();
-     if(duplicate)return fail('该平台账号或联系方式已登记。每人限领一张，请到「我的收益」查询原卡，或联系创作者核实。',409);
+     if(duplicate)return fail('该平台账号或联系方式已登记。每人限领一张，请到「我的收益」输入申请码或查询码，或联系创作者核实。',409);
      return fail(shared?'普通名额已满或编号已被选走，请重新选号。':'编号或邀请已使用，已领卡请到「我的收益」查询。',409);
    }
-   return reply({number,code:barcode,tier:globalThis.demoRewards.levels[grant.initial].name},201);
+   return reply({status:'pending',receipt},201);
+ }
+ if(path==='/api/application'){
+   const {receipt}=body;
+   if(typeof receipt!=='string'||!/^\d{20}$/.test(receipt))return fail('请提供 20 位申请码。');
+   const row=await sql(`SELECT status,code FROM cards WHERE creator_id=? AND receipt=?
+     UNION ALL SELECT 'rejected',NULL FROM rejected_cards WHERE creator_id=? AND receipt=?`)
+     .bind(id,receipt,id,receipt).first();
+   if(!row)return fail('找不到这份申请，请核对申请码。',404);
+   if(row.status==='rejected')return reply({status:'rejected'});
+   if(!['active','left'].includes(row.status))return reply({status:'pending'});
+   return ledger.publicCard(row.code,true);
  }
  if(typeof code!=='string'||!/^\d{16}$/.test(code))return fail('请提供 16 位条码。');
  if(path==='/api/public')return ledger.publicCard(code);
@@ -104,10 +117,11 @@ async function api(req,env,path){
    attempts=CASE WHEN reset_at<=? THEN 1 ELSE attempts+1 END,
    reset_at=CASE WHEN reset_at<=? THEN ? ELSE reset_at END
    WHERE creator_id=? AND code=? AND (reset_at<=? OR attempts<5)
-   RETURNING number,verifier,salt`).bind(now,now,now+900,id,code,now).first();
+   RETURNING status,verifier,salt`).bind(now,now,now+900,id,code,now).first();
  if(!card)return fail('暂时无法查询，请检查卡片或 15 分钟后再试。',429);
  if(!await verifyPin(env,code,card.salt,pin,card.verifier))return fail('查询密码不正确。',403);
  await sql('UPDATE cards SET attempts=0,reset_at=0 WHERE creator_id=? AND code=?').bind(id,code).run();
+ if(!['active','left'].includes(card.status))return fail('请等待创作者核验粉丝身份。',403);
  if(path==='/api/proofs'||path==='/api/proof-history')return ledger.proofs.member(code,path==='/api/proofs'?body:null);
  return ledger.privateCard(code,path==='/api/apply'?(body.reason??''):undefined);
 }

@@ -28,11 +28,12 @@ export function createLedger(env){
    return {number:m.number,status:m.status,tier:verified?levels[p.tier].name:levels[m.initial].name,title:verified?m.title:'',
      contribution:verified?m.score:0,tierId:p.tier,promoted:p.promoted};
  }
- async function publicCard(code){
+ async function publicCard(code,issue=false){
    const m=await profile(code);
-   if(!m)return fail('找不到这张身份卡。',404);
+   if(!m)return fail('身份卡不存在或已失效。',404);
+   if(!['active','left'].includes(m.status))return fail('申请尚未通过核验，通过后才能领取身份卡。',403);
    const {number,status,tier,title,contribution}=m;
-   return reply({number,status,tier,title,contribution});
+   return reply({number,status,tier,title,contribution,...(issue?{code}:{})});
  }
  async function privateCard(code,reason){
    const m=await profile(code);
@@ -109,7 +110,7 @@ export function createLedger(env){
    if(action==='proof-images'||action==='review-proof')return proofs.admin(action,b);
    if(action==='list'){
      const [members,capacity,invitations,proofList,waivers,years]=await Promise.all([
-       rows(`SELECT ${columns},c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
+       rows(`SELECT ${columns},c.issued,c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
          COALESCE(c.private_label,i.label,'') AS label,
          COALESCE(i.kind,CASE WHEN c.status='legacy' THEN 'legacy' ELSE 'public' END) AS kind
          FROM cards c LEFT JOIN invitations i ON i.creator_id=c.creator_id AND i.token=c.invite
@@ -138,6 +139,20 @@ export function createLedger(env){
        AND NOT EXISTS(SELECT 1 FROM cards WHERE creator_id=invitations.creator_id AND invite=invitations.token)
        RETURNING token`,text(b.token,40)).first();
      return revoked?reply({ok:true}):fail('邀请已领取或已撤回，请刷新。',409);
+   }
+   if(action==='reject-member'){
+     if(typeof code!=='string'||!/^\d{16}$/.test(code))return fail('请重新打开成员档案。');
+     // The archive trigger and the release are one atomic statement, scoped by creator and original code.
+     const rejected=await sql(`DELETE FROM cards WHERE creator_id=? AND code=? AND issued=0
+       AND status IN ('pending','review') RETURNING number`,code).first();
+     return rejected?reply(rejected):fail('只能拒绝尚未发卡的申请，请刷新后核对。',409);
+   }
+   if(action==='rejections'){
+     const page=b.page??0;
+     if(!Number.isSafeInteger(page)||page<0||page>1000000)return fail('页码无效。');
+     const records=await rows(`SELECT number,platform,fan,channel,contact,kind,label,joined_at,rejected_at
+       FROM rejected_cards WHERE creator_id=? ORDER BY rowid DESC LIMIT 21 OFFSET ?`,page*20);
+     return reply({records:records.slice(0,20),more:records.length>20});
    }
    if(action==='member-label'){
      const label=text(b.label,80);
@@ -176,9 +191,10 @@ export function createLedger(env){
      if(identity.length>64||(!identity&&(b.status==='active'||b.identity_key)))
        return fail('请填写核实后的唯一身份标识，最多 64 个字符。');
      // Keep the binding through unfollows and rechecks. The unique index arbitrates concurrent reviews.
-     saved=await db.prepare(`UPDATE OR IGNORE cards SET status=?,initial=?,title=?,identity_key=COALESCE(?,identity_key)
-       WHERE creator_id=? AND code=? RETURNING number`)
-       .bind(b.status,b.initial,b.title.trim(),identity||null,id,code).first();
+     saved=await db.prepare(`UPDATE OR IGNORE cards SET status=?,initial=?,title=?,identity_key=COALESCE(?,identity_key),
+       issued=CASE WHEN ?='active' THEN 1 ELSE issued END
+       WHERE creator_id=? AND code=? AND (?!='left' OR issued=1) RETURNING number`)
+       .bind(b.status,b.initial,b.title.trim(),identity||null,b.status,id,code,b.status).first();
      if(!saved&&identity){
        const owner=await sql('SELECT number FROM cards WHERE creator_id=? AND identity_key=? COLLATE NOCASE AND code<>?',identity,code).first();
        if(owner)return fail('该身份已绑定 #'+String(owner.number).padStart(4,'0')+'，请核对原卡，不可重复绑定。',409);

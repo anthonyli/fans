@@ -270,3 +270,11 @@ header nav{white-space:nowrap}
  header:has(a[href="#numbers"]) .brand{font-size:0;gap:0}
  header:has(a[href="#numbers"]) nav{flex:1;justify-content:space-between;margin-left:14px}
 }
+
+.application main{display:flex;justify-content:center}
+.application .display{display:none}
+.application .copy{width:100%;padding-inline:0}
+.receipt{margin:8px 0 20px}
+.receipt input{font-variant-numeric:tabular-nums;color:var(--gold);padding-inline:9px;font-size:clamp(13px,3.6vw,17px)}
+.receipt .outline{padding-inline:12px}
+.application small{margin-top:12px}

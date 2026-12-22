@@ -4,7 +4,7 @@
 
 使用 Node.js 22.19+ 和项目锁定的 Wrangler。运行 `npm ci` 后执行 `npm run dev`。开发服务只监听 127.0.0.1:8792，启动前自动准备网页、生成本地配置并应用增量迁移。静态文件改完执行 `npm run build` 更新 `.web/`。执行 `npm test` 运行独立内存库测试。
 
-构建时先用 TypeScript 检查 `web/`，再由 Vite 打包 React 前端与按需加载的 Three.js 模块。最后由 `scripts/prepare-local.js` 复制后台和条码脚本。部署前请执行完整的 `npm run build`。已有邀请链接和查询码保持有效。请按顺序应用至 0012 增量迁移，无需重建数据库。
+构建时先用 TypeScript 检查 `web/`，再由 Vite 打包 React 前端与按需加载的 Three.js 模块。最后由 `scripts/prepare-local.js` 复制后台和条码脚本。部署前请执行完整的 `npm run build`。已核验的卡片和未使用的邀请保持有效。请按顺序应用至 0013 增量迁移，无需重建数据库。
 
 | 命令 | 作用 |
 | --- | --- |
@@ -35,7 +35,9 @@
 
 0011 新增仅后台可见的成员备注 `cards.private_label`。升级或导入旧备份时该字段为空，已受邀的成员继续显示原邀请备注。编辑后优先显示成员备注，不修改邀请关系。
 
-0012 增加个人站的 bookings 表和索引。旧备份导入时预约为空。备份覆盖 personal 创作者的九张业务表，包括咨询内容和微信号。计数器由目标库触发器重新建立，不复制迁移记录、密钥或其他创作者的数据。导入导出期间暂停写入，尤其是查询密码尝试、证明审核和转账登记。备份文件包含个人信息、内部身份标识、可能留存的历史证明图片和密码验证值，请在受控目录保存，单独保管原来的 PIN_PEPPER。不要公开备份或提交 .dev.vars。
+0012 增加个人站的 bookings 表和索引。旧备份导入时预约为空。备份包括咨询内容和微信号。计数器由目标库触发器重新建立，不复制迁移记录、密钥或其他创作者的数据。导入导出期间暂停写入，尤其是查询密码尝试、证明审核和转账登记。备份文件包含个人信息、内部身份标识、可能留存的历史证明图片和密码验证值，请在受控目录保存，单独保管原来的 PIN_PEPPER。不要公开备份或提交 .dev.vars。
+
+0013 新增申请码、发卡标记、拒绝记录和旧贡献证明归档。升级前应使用旧版脚本备份，先迁移 D1 再更新 Worker。旧申请可用之前的 16 位条码查核验状态，通过后可下载，拒绝后失效。拒绝时同一条删除语句触发归档并释放登记和专属名额。备份包含拒绝记录，旧版备份升级时这两张归档表为空。
 
 ## 用另一份本地库演练
 
@@ -82,11 +84,11 @@ npm run db -- verify .backups/transfer.json --remote
 
 ## 正式站与阿里云解析
 
-本站从阿里云 DNS 将 `fans.sangmu.me` 和 `coffee.sangmu.me` 以 CNAME 指向 `sangmu-fans.pages.dev`。Cloudflare Pages 项目绑定该自定义域名，入口文件在 [deploy/pages](./deploy/pages/)，只向指定的 Worker 转发请求。Pages 不存储 D1 密钥。独立部署时请更换入口文件中的站点名和 Worker 地址，勿把自己的用户资料转发给其他站点。
+本站从阿里云 DNS 将 `fans.sangmu.me` 以 CNAME 指向 `sangmu-fans.pages.dev`。Cloudflare Pages 项目绑定该自定义域名，入口文件在 [deploy/pages](./deploy/pages/)，只向指定的 Worker 转发请求。Pages 不存储 D1 密钥。独立部署时请更换入口文件中的站点名和 Worker 地址，勿把自己的用户资料转发给其他站点。
 
-Coffee 在同一个 Worker 的 /coffee/ 下提供页面和 API。Pages 将 Coffee 域名的请求加上此前缀。线上配置设置 vars.COFFEE_SHARED 为 "1"、vars.COFFEE_OWNER_ID 为 "personal"，保留 BOOKING_LIMIT 和 HISTORY_LIMIT 两个限流绑定，移除仅本机用的 COFFEE_ADMIN 服务绑定。更新 Coffee 时运行 `npm install --ignore-scripts https://codeload.github.com/anthonyli/coffee/tar.gz/完整提交号`，同步提交锁文件。构建时用 VITE_COFFEE_URL 指定访客地址。
+[Coffee 预约](https://fans.sangmu.me/coffee/) 和 Fans 共用域名。Pages 保留请求路径，Worker 在 `/coffee/` 提供预约页面，在 `/coffee/api/` 处理预约请求。线上配置设置 vars.COFFEE_SHARED 为 "1"、vars.COFFEE_OWNER_ID 为 "personal"，保留 BOOKING_LIMIT 和 HISTORY_LIMIT 两个限流绑定，移除仅本机用的 COFFEE_ADMIN 服务绑定。更新 Coffee 时运行 `npm install --ignore-scripts https://codeload.github.com/anthonyli/coffee/tar.gz/完整提交号`，同步提交锁文件。
 
-日常更新先执行 `npm test` 和 `npm run build`，核对本机 `wrangler.remote.json` 与目标数据库，必要时先备份并升级数据库。执行 `npx wrangler deploy --config wrangler.remote.json` 更新 Worker。仅在入口代码变化时才需重新上传 `deploy/pages/` 中的文件。不要上传整个仓库、配置文件或密钥。
+正式站更新先执行 `npm test` 和 `VITE_COFFEE_URL=https://fans.sangmu.me/coffee/ npm run build`，核对本机 `wrangler.remote.json` 与目标数据库，必要时先备份并升级数据库。执行 `npx wrangler deploy --config wrangler.remote.json` 更新 Worker。仅在入口代码变化时才需重新上传 `deploy/pages/` 中的文件。不要上传整个仓库、配置文件或密钥。
 
 生产管理员密钥与本机测试密钥独立。若本机使用已忽略的 `.env.fans-production.json` 保存生产密钥，可在 Mac 上运行 `npm run admin:copy -- --remote`，只复制 `ADMIN_TOKEN`。登录后请覆盖剪贴板，妥善保管密钥文件。
 

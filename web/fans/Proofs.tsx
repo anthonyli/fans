@@ -7,7 +7,7 @@ type Props={number:number,code:string,status:string,close:()=>void,api:<T>(path:
 
 export function Proofs({number,code,status,close,api}:Props){
  const dialog=useRef<HTMLDialogElement>(null)
- const allowed=['pending','active','review'].includes(status)
+ const allowed=status==='active'
  const [history,setHistory]=useState(!allowed),[entries,setEntries]=useState<Entry[]>()
  const [description,setDescription]=useState('')
  const [error,setError]=useState(''),[busy,setBusy]=useState(''),[sent,setSent]=useState(false)

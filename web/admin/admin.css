@@ -288,3 +288,7 @@ article p{white-space:pre-wrap;color:#ddd7cd;margin:16px 0}
  nav.with-bookings button{height:40px}
  .booking .review-form button{flex-basis:100%}
 }
+
+.rejection-history{margin-right:auto}
+.secondary.reject{color:#ffbcab;background:#3b2522;border-color:#b96c5e88}
+.secondary.reject:hover:not(:disabled){background:#502d28;color:#ffd1c5;border-color:#dc907f}

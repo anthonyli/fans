@@ -23,6 +23,7 @@ export function warmWall(api:Api){
 
 export function CardWall({api,back}:{api:Api,back:()=>void}){
  const [cards,setCards]=useState(()=>Date.now()-updated<60000?snapshot:undefined)
+ const [remaining,setRemaining]=useState<number>()
  const [failed,setFailed]=useState(false),[revision,refresh]=useState(0)
  const [page,setPage]=useState(0),[query,search]=useState('')
  const [selected,select]=useState<Front>()
@@ -31,6 +32,9 @@ export function CardWall({api,back}:{api:Api,back:()=>void}){
  useEffect(()=>{
    let current=true
    setFailed(false)
+   api<number[]>('numbers').then(taken=>{
+     if(current)setRemaining(1000-taken.length)
+   }).catch(()=>{if(current)setRemaining(undefined)})
    fetchWall(api).then(list=>{
      if(current)setCards(list)
    }).catch(()=>{if(current)setFailed(true)})
@@ -52,12 +56,12 @@ export function CardWall({api,back}:{api:Api,back:()=>void}){
   <button className="back" onClick={back}><ArrowLeft/>返回首页</button>
   <div className="wall-heading">
    <h1 id="wall-title" ref={title} tabIndex={-1}>同行者卡册</h1>
-   {cards&&<div className="wall-count" aria-live="polite">已选 <b>{cards.length}</b><i/>剩余 <b>{1000-cards.length}</b></div>}
-   <label className="wall-search"><Search/><input type="search" aria-label="查找已选编号" placeholder="查找编号" inputMode="numeric" maxLength={4} value={query} onChange={e=>{search(e.target.value.replace(/\D/g,''));setPage(0)}}/></label>
+   {cards&&<div className="wall-count" aria-live="polite">已发 <b>{cards.length}</b>{remaining!==undefined&&<><i/>可选 <b>{remaining}</b></>}</div>}
+   <label className="wall-search"><Search/><input type="search" aria-label="查找已发编号" placeholder="查找编号" inputMode="numeric" maxLength={4} value={query} onChange={e=>{search(e.target.value.replace(/\D/g,''));setPage(0)}}/></label>
   </div>
   {failed?<p role="alert">卡册更新失败，<button onClick={()=>refresh(n=>n+1)}>重新加载</button></p>
    :!cards?<p role="status">正在读取卡册…</p>
-   :!matches.length&&<p role="status">{query?'没有匹配的已选编号':'还没有人选号'}</p>}
+   :!matches.length&&<p role="status">{query?'没有匹配的已发编号':'暂未发放身份卡'}</p>}
   <div className="wall-grid">
    {matches.slice(index*pageSize,(index+1)*pageSize).map(card=>
     <button key={card.number} aria-label={'放大查看 '+serial(card.number)+' '+card.tier} aria-haspopup="dialog" onClick={()=>{select(card);dialog.current?.showModal()}}>

@@ -9,7 +9,7 @@ export function proofActions({id,db,sql,rows,reply,fail,text}){
    const fingerprint=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
      new TextEncoder().encode(description)))).join('.');
    const saved=await sql(`INSERT INTO proofs(creator_id,request_id,code,description,images,fingerprint)
-     SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cards WHERE creator_id=? AND code=? AND status IN ('active','pending','review'))
+     SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM cards WHERE creator_id=? AND code=? AND status='active')
      AND (SELECT count(*) FROM proofs WHERE creator_id=? AND code=? AND state='pending')<5
      ON CONFLICT DO NOTHING RETURNING request_id`,crypto.randomUUID(),code,description,'[]',fingerprint,id,code,id,code).first();
    if(!saved)return fail('请检查是否已提交相同的贡献说明、已有 5 条待审记录或当前身份不可提交。',409);

@@ -4,6 +4,16 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import worker from '../server/worker.js';
 
+// Only the creator can identify a pending row by its internal barcode.
+async function pendingCard(db,response,creator='personal'){
+ assert.equal(response.status,201);
+ const application=await response.json();
+ assert.deepEqual(Object.keys(application).sort(),['receipt','status']);
+ assert.equal(application.status,'pending');
+ assert.match(application.receipt,/^\d{20}$/);
+ return db.prepare('SELECT code FROM cards WHERE creator_id=? AND receipt=?').get(creator,application.receipt);
+}
+
 test('public cards, private amounts and independent creators',async t=>{
  const db=new DatabaseSync(':memory:');
  t.after(()=>db.close());
@@ -48,7 +58,7 @@ test('public cards, private amounts and independent creators',async t=>{
    assert.equal(result.status,400);
    assert.match((await result.json()).message,expected);
  }
- const card=await (await post('cards',claim)).json();
+ const card=await pendingCard(db,await post('cards',claim));
  assert.match(card.code,/^\d{16}$/);
  assert.equal((await post('invite',{invite})).status,404);
  assert.equal((await post('cards',{...claim,number:501,fan:'another'})).status,409);
@@ -70,11 +80,13 @@ test('public cards, private amounts and independent creators',async t=>{
  assert.equal((await post('statement',query,'second')).status,429);
  const pub=await post('public',card);
  assert.equal(pub.headers.get('cache-control'),'no-store');
- assert.deepEqual(Object.keys(await pub.json()).sort(),['contribution','number','status','tier','title']);
+ assert.equal(pub.status,403);
  assert.equal((await post('statement',card)).status,400);
  assert.equal((await post('statement',query)).status,403);
  const member={code:card.code,status:'active',identity_key:'member-520',initial:0,title:'test'};
  assert.equal((await admin('member',member)).status,200);
+ const approved=await post('public',card);
+ assert.deepEqual(Object.keys(await approved.json()).sort(),['contribution','number','status','tier','title']);
  const event={code:card.code,reason:'demo',score:100,event:'first'};
  assert.equal((await admin('score',event)).status,200);
  assert.equal((await admin('score',event)).status,409);
@@ -87,7 +99,7 @@ test('public cards, private amounts and independent creators',async t=>{
  await admin('limit',{seats:31});
  assert.equal((await admin('finalize',{...budget,snapshot:missing.snapshot})).status,409);
  await admin('limit',{seats:30});
- const fan=await (await post('cards',{...claim,invite:'',fan:'public',number:521,contact:'public_demo'})).json();
+ const fan=await pendingCard(db,await post('cards',{...claim,invite:'',fan:'public',number:521,contact:'public_demo'}));
  assert.equal((await admin('member-label',{...rename,code:fan.code,previous:'新备注'})).status,409);
  await admin('member',{...member,code:fan.code,identity_key:'member-521'});
  const old=await preview();
@@ -165,9 +177,12 @@ test('proofs stay private, require active approval and credit the ledger exactly
  const manage=(path,data)=>post('admin/'+path,data,true);
  const {token}=await (await manage('invite',{label:'proof'})).json();
  const pin='654321';
- const {code}=await (await post('cards',{invite:token,number:77,pin,platform:'test',fan:'case',channel:'wechat',contact:'proofcase',agreed:true})).json();
+ const {code}=await pendingCard(db,await post('cards',{invite:token,number:77,pin,platform:'test',fan:'case',channel:'wechat',contact:'proofcase',agreed:true}));
  const image='data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AP//Z';
  const data={code,pin,description:'private proof https://example.org/work'};
+ assert.equal((await post('proofs',data)).status,403);
+ assert.equal((await post('proof-history',{code,pin})).status,403);
+ await manage('member',{code,initial:0,status:'active',identity_key:'proof-77',title:''});
  assert.equal((await post('proofs',{...data,pin:'000000'})).status,403);
  assert.equal((await post('proofs',{...data,description:'   '})).status,400);
  assert.equal((await post('proofs',{...data,description:'字'.repeat(401)})).status,400);
@@ -185,6 +200,7 @@ test('proofs stay private, require active approval and credit the ledger exactly
  assert.equal(entry.description,data.description);
  assert.deepEqual(await (await manage('proof-images',{request})).json(),[]);
  assert.equal((await (await manage('list')).json()).proofs[0].has_images,0);
+ await manage('member',{code,initial:0,status:'review',title:''});
  assert.equal((await manage('review-proof',{request,state:'approved',score:5})).status,409);
  assert.equal((await manage('review-proof',{request,state:'returned'})).status,400);
  assert.equal((await manage('review-proof',{request,state:'returned',comment:'more detail'})).status,200);
@@ -316,7 +332,7 @@ test('shared claims start as 凝气, special grants come only from the creator',
    const m=await member(number);
    assert.deepEqual([m.kind,m.initial,m.title,m.status,m.tier,m.label],[kind,initial,title,'pending',tier,label]);
    const code=m.code;
-   assert.equal((await (await post('public',{code})).json()).title,'');
+   assert.equal((await post('public',{code})).status,403);
    assert.equal((await post('admin/member',{code,status:'active',identity_key:'person-'+number,initial,title})).status,200);
    const pub=await (await post('public',{code})).json();
    assert.deepEqual(pub,{number,status:'active',tier,title,contribution:0});
@@ -331,7 +347,7 @@ test('shared claims start as 凝气, special grants come only from the creator',
  };
  const fronts=[{number:1,tier:'凝气'},{number:2,tier:'凝气'},{number:3,tier:'结丹'},{number:4,tier:'化神'}];
  assert.deepEqual(await wall('other'),[]);
- assert.deepEqual(await wall(),fronts);
+ assert.deepEqual(await wall(),fronts.slice(2));
  const budget={year:2028,income:100000000,bps:3000,inviteBps:10000};
  for(const m of [online,ordinary])await post('admin/member',{code:m.code,status:'active',identity_key:'person-'+m.number,initial:0,title:''});
  const preview=async()=> (await post('admin/preview',budget)).json();
@@ -366,19 +382,19 @@ test('同一创作者按账号、联系方式和审核身份查重，取关不�
  const claim=(number,overrides={},creator)=>post('cards',{number,platform:'Demo',fan:'user'+number,channel:'email',
    contact:'fan'+number+'@example.org',pin,agreed:true,...overrides},creator);
  const review=(code,identity_key,status='active',creator)=>post('admin/member',{code,status,identity_key,initial:0,title:''},creator);
- const {code}=await (await claim(1)).json();
+ const {code}=await pendingCard(db,await claim(1));
  assert.equal((await claim(2,{platform:'demo',fan:' ＵＳＥＲ1 '})).status,409);
  assert.equal((await claim(2,{platform:'抖音',contact:' FAN1@Example.org '})).status,409);
  const concurrent=await Promise.all([claim(2,{channel:'qq',contact:'123456'}),claim(3,{channel:'qq',contact:'123456'})]);
  assert.deepEqual(concurrent.map(r=>r.status).sort(),[201,409]);
- const second=(await concurrent.find(r=>r.ok).json()).code;
+ const second=(await pendingCard(db,concurrent.find(r=>r.ok))).code;
  for(const key of [undefined,'  ','\u200b','x'.repeat(65)])assert.equal((await review(code,key)).status,400);
  assert.equal((await review(code,'M-001')).status,200);
  assert.equal((await review(code,'M-001')).status,200);
  const clash=await review(second,' ｍ- 001 ');
  assert.equal(clash.status,409);
  assert.match((await clash.json()).message,/#0001/);
- assert.equal((await (await post('public',{code:second})).json()).status,'pending');
+ assert.equal((await post('public',{code:second})).status,403);
  const list=await (await post('admin/list')).json();
  assert.equal(list.members[0].identity_key,'M-001');
  assert.equal(list.members[1].identity_key,null);
@@ -387,7 +403,7 @@ test('同一创作者按账号、联系方式和审核身份查重，取关不�
  assert.equal((await review(second,'M-001')).status,409);
  assert.equal((await claim(9,{contact:'fan1@example.org'})).status,409);
  assert.equal((await review(second,'M-002')).status,200);
- const other=await (await claim(1,{},'other')).json();
+ const other=await pendingCard(db,await claim(1,{},'other'),'other');
  assert.equal((await review(other.code,'M-001','active','other')).status,200);
 
  const wechat=(number,contact)=>claim(number,{channel:'wechat',contact});
@@ -401,7 +417,7 @@ test('同一创作者按账号、联系方式和审核身份查重，取关不�
  ]){
    const registered=await wechat(number,input);
    assert.equal(registered.status,201);
-   const {code}=await registered.json();
+   const {code}=await pendingCard(db,registered);
    const {members}=await (await post('admin/list')).json();
    assert.equal(members.find(m=>m.code===code).contact,normalized);
    assert.ok(!(await (await post('public',{code})).text()).includes(normalized));

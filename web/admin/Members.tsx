@@ -5,7 +5,38 @@ import {renderCard,saveCard} from '../shared/engraving'
 import {Data,Member,Invitation,Reload,kinds,levels,states,call,num} from './model'
 import {Empty,Sheet,CopyField,Tier,Foil,useAction} from './Shared'
 
-type Panel='limit'|'public'|'invite'|'history'
+type Rejection=Pick<Member,'number'|'kind'|'label'|'platform'|'fan'|'contact'|'channel'>&{rejected_at:string}
+const channels:Record<string,string>={wechat:'微信',qq:'QQ',email:'邮箱'}
+function Rejections({close}:{close:()=>void}){
+ const [page,setPage]=useState(0)
+ const [result,setResult]=useState<{records:Rejection[],more:boolean}>()
+ const {run,busy,notice}=useAction()
+ function load(index:number){
+   run(async()=>{
+     const next=await call<{records:Rejection[],more:boolean}>('rejections',{page:index})
+     setResult(next);setPage(index)
+   })
+ }
+ useEffect(()=>load(0),[])
+ return <Sheet title="拒绝记录" close={close}>
+  <p>这里显示申请时的编号。拒绝后编号已释放，可能已由其他人使用。</p>
+  {result?.records.map((r,i)=><div className="line" key={i}>
+   <div><strong>{num(r.number)}</strong>　{r.platform} · {r.fan}
+    <small>{kinds[r.kind]} {r.label}　{channels[r.channel]} {r.contact}</small>
+    <small>{new Date(r.rejected_at.replace(' ','T')+'Z').toLocaleString('zh-CN')} 拒绝</small>
+   </div>
+  </div>)}
+  {result&&!result.records.length&&<Empty title="暂无拒绝记录"/>}
+  {(page>0||result?.more)&&<div className="pager">
+   <button disabled={busy||!page} aria-label="上一页" onClick={()=>load(page-1)}><ChevronLeft/></button>
+   第 {page+1} 页
+   <button disabled={busy||!result?.more} aria-label="下一页" onClick={()=>load(page+1)}><ChevronRight/></button>
+  </div>}
+  {busy&&<p role="status">正在加载…</p>}{notice}
+ </Sheet>
+}
+
+type Panel='rejections'|'limit'|'public'|'invite'|'history'
 function Invitations({panel,data,reload,close}:{panel:Panel,data:Data,reload:Reload,close:()=>void}){
  const [issued,setIssued]=useState<Invitation>()
  const {run,busy,notice}=useAction()
@@ -13,14 +44,14 @@ function Invitations({panel,data,reload,close}:{panel:Panel,data:Data,reload:Rel
  const available=Math.max(0,Math.min(seats,1000-ordinary)-used)
  if(panel==='limit')return <Sheet title="受邀名额设置" close={close}>
    <p>特别贡献者和认证同事共用受邀名额。网上粉丝晋升不占名额。上限也决定每席的专享分红，空席金额留在备用奖池。</p>
-   <dl><dt>已领卡</dt><dd>{used-data.invitations.length} 人</dd><dt>已发出待领取</dt><dd>{data.invitations.length} 人</dd><dt>还能邀请</dt><dd>{available} 人</dd></dl>
+   <dl><dt>已登记</dt><dd>{used-data.invitations.length} 人</dd><dt>已发出待领取</dt><dd>{data.invitations.length} 人</dd><dt>还能邀请</dt><dd>{available} 人</dd></dl>
    <form onSubmit={e=>{
      e.preventDefault()
      const seats=Number(new FormData(e.currentTarget).get('seats'))
      run(async()=>{await call('limit',{seats});await reload();close()})
    }}>
     <label>受邀人数上限<input name="seats" type="number" required min={used} max="1000" step="1" defaultValue={seats}/></label>
-    <small>可设 {used} 至 1,000 人。调整不影响已结算的账单。发出邀请时预留一席，撤回未领取的邀请会释放名额。领卡后永久占用，仍与普通粉丝共用 1,000 席。</small>
+    <small>可设 {used} 至 1,000 人。调整不影响已结算的账单。发出邀请时预留一席，撤回未领取的邀请会释放名额。审核通过后永久占用，仍与普通粉丝共用 1,000 席。</small>
     <button className="primary" disabled={busy}>保存上限</button>
    </form>
    {notice}
@@ -42,11 +73,11 @@ function Invitations({panel,data,reload,close}:{panel:Panel,data:Data,reload:Rel
        run(async()=>{await call('revoke',{token:issued.token});await reload();setIssued(undefined)},'已撤回邀请并释放名额')
     }}>撤回邀请</button>
   </>:panel==='history'?<>
-   <p>只显示尚未领卡的邀请。点开可重新复制邀请码和链接。</p>
+   <p>只显示尚未登记的邀请。点开可重新复制邀请码和链接。</p>
    {data.invitations.map(item=><button className="entry" key={item.token} onClick={()=>setIssued(item)}><span>{item.label}<small>{kinds[item.kind]} · {levels[item.initial]} {item.title}</small></span><ChevronRight/></button>)}
    {!data.invitations.length&&<Empty title="暂无未领取的邀请"/>}
   </>:<>
-   <p>已使用 {used} / {seats} 个受邀名额。{available?'还可邀请 '+available+' 人，领卡后仍需核验关注。':'名额已满，请调整受邀上限或撤回未领取的邀请。'}</p>
+   <p>已使用 {used} / {seats} 个受邀名额。{available?'还可邀请 '+available+' 人，登记后仍需核验关注。':'名额已满，请调整受邀上限或撤回未领取的邀请。'}</p>
    <form onSubmit={e=>{
     e.preventDefault()
     const fields=new FormData(e.currentTarget)
@@ -88,7 +119,7 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
    <Foil/>
    <div className="welcome">
     <h1>我的同行者</h1>
-    <div className="capacity">已领取 <strong>{members.length.toLocaleString()}</strong> / 1,000 席 <span/>
+    <div className="capacity">已登记 <strong>{members.length.toLocaleString()}</strong> / 1,000 席 <span/>
      <button className="quota" onClick={()=>set('limit')} aria-label="受邀名额设置"><Settings2/>受邀名额 {data.capacity.issued} / {data.capacity.seats}</button>
     </div>
     <div className="actions"><button className="primary" onClick={()=>set('invite')}><UserPlus/>专属邀请</button>
@@ -100,6 +131,7 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
   <section className="directory">
    <div className="bar">
     <h2>成员名单</h2>
+    <button className="subtle rejection-history" onClick={()=>set('rejections')}>拒绝记录<ChevronRight/></button>
     <div className="filters"><label><Search/><input type="search" aria-label="查成员" placeholder="编号、账号、备注或身份标识" value={q} onChange={e=>{search(e.target.value);go(0)}}/></label>
      <label><ListFilter/><select aria-label="成员来源" value={source} onChange={e=>{select(e.target.value);go(0)}}><option value="">全部来源</option>{Object.entries(kinds).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
     </div>
@@ -119,7 +151,7 @@ export function Members({data,open,reload}:{data:Data,open:(code:string)=>void,r
    </div>
    {pages>1&&<div className="pager"><span>共 {list.length} 位成员</span><button disabled={!index} aria-label="上一页" onClick={()=>go(index-1)}><ChevronLeft/></button>{index+1} / {pages}<button disabled={index===pages-1} aria-label="下一页" onClick={()=>go(index+1)}><ChevronRight/></button></div>}
   </section>
-  {panel&&<Invitations panel={panel} data={data} close={()=>set(undefined)} reload={reload}/>}
+  {panel==='rejections'?<Rejections close={()=>set(undefined)}/>:panel&&<Invitations panel={panel} data={data} close={()=>set(undefined)} reload={reload}/>}
  </>
 }
 
@@ -191,14 +223,25 @@ function MemberHeading({member:m,reload}:{member:Member,reload:Reload}){
 }
 
 export function MemberEditor({member:m,reload}:{member:Member,reload:Reload}){
+ const canReject=!m.issued&&['pending','review'].includes(m.status)
+ const verified=['active','left'].includes(m.status)
  const [status,changeStatus]=useState<string>(m.status==='legacy'?'pending':m.status)
  const [events,set]=useState<{reason:string,score:number,created:string}[]>([])
  const {run,notice,busy}=useAction()
  useEffect(()=>{run(async()=>set(await call('events',{code:m.code})))},[m.code,m.score])
  return <>
   <MemberHeading key={m.label} member={m} reload={reload}/>
-  <dl><dt>{m.platform||'平台账号'}</dt><dd>{m.fan||'待登记'}</dd><dt>{({wechat:'微信',qq:'QQ',email:'邮箱'} as Record<string,string>)[m.channel]||'联系方式'}</dt><dd>{m.contact||'待登记'}</dd><dt>分红资格</dt><dd>{m.invited?'基础、荣誉、专享':m.audience==='invited'?'基础、荣誉':'基础'}</dd><dt>荣誉权重</dt><dd>{m.audience==='invited'?m.weight:'—'}</dd></dl>
-  <MemberCard key={m.tier} member={m}/>
+  <dl><dt>{m.platform||'平台账号'}</dt><dd>{m.fan||'待登记'}</dd><dt>{channels[m.channel]||'联系方式'}</dt><dd>{m.contact||'待登记'}</dd><dt>分红资格</dt><dd>{m.invited?'基础、荣誉、专享':m.audience==='invited'?'基础、荣誉':'基础'}</dd><dt>荣誉权重</dt><dd>{m.audience==='invited'?m.weight:'—'}</dd></dl>
+  {verified?<MemberCard key={m.tier} member={m}/>:<div className="card-download">
+   {canReject&&<button type="button" className="secondary reject" disabled={busy} onClick={()=>{
+     if(!confirm('确认拒绝 '+num(m.number)+' 的申请？编号、平台账号和联系方式会立即释放。'+(m.invited?'本次邀请码也将失效。':'')+'后台保留拒绝记录，此操作无法撤销。'))return
+     run(async()=>{
+       await call('reject-member',{code:m.code})
+       try{await reload()}catch{throw Error('已拒绝申请，名单刷新失败，请关闭档案并刷新。')}
+     })
+   }}>拒绝申请并释放编号</button>}
+   <small>核验通过后才能预览和下载身份卡。</small>
+  </div>}
   <form onSubmit={e=>{
    e.preventDefault()
    const form=new FormData(e.currentTarget)
@@ -209,7 +252,7 @@ export function MemberEditor({member:m,reload}:{member:Member,reload:Reload}){
      await reload()
    },'成员资料已保存')
   }}>
-   <div className="pair"><label>关注核验<select name="status" value={status} onChange={e=>changeStatus(e.target.value)}>{Object.entries(states).filter(([key])=>key!=='legacy').map(([key,name])=><option key={key} value={key}>{name}</option>)}</select></label>
+   <div className="pair"><label>关注核验<select name="status" value={status} onChange={e=>changeStatus(e.target.value)}>{Object.entries(states).filter(([key])=>key!=='legacy'&&(key!=='left'||m.issued)).map(([key,name])=><option key={key} value={key}>{key==='active'&&canReject?'已关注（通过）':name}</option>)}</select></label>
     <label>初始境界<Tier value={m.initial}/></label></div>
    <label>唯一身份标识（仅后台可见）
     <input key={m.identity_key} name="identity_key" required={status==='active'||!!m.identity_key} maxLength={64}
@@ -217,7 +260,7 @@ export function MemberEditor({member:m,reload}:{member:Member,reload:Reload}){
    </label>
    <small id="identity-hint">确认已关注时必填。同一人跨平台使用同一标识，请勿填写身份证号。</small>
    <label>特别称号（公开）<input name="title" defaultValue={m.title} maxLength={40}/></label>
-   <button disabled={busy} className="primary wide">保存资料</button>
+   <button disabled={busy} className="primary wide">{canReject&&status==='active'?'通过审核并发卡':'保存资料'}</button>
   </form>
   {notice}
   <hr/><h3>贡献记录</h3>
