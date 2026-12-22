@@ -20,7 +20,7 @@ for(const page of ['admin','login']){
   const html=readFileSync('web/'+page+'/index.html','utf8');
   writeFileSync('.web/'+page+'.html',html.replace('</title>','</title>\n'+common.join('\n')));
 }
-copyFileSync('web/admin/admin.css','.web/admin.css');
+writeFileSync('.web/admin.css',readFileSync('web/admin/admin.css','utf8')+'\n'+readFileSync('web/shared/revenue.css','utf8'));
 copyFileSync('web/login/login.js','.web/login.js');
 for(const path of ['vendor/JsBarcode.code128.min.js',
   'vendor/read-code128.min.js','vendor/jsbarcode-LICENSE.txt','vendor/zxing-LICENSE.txt']){

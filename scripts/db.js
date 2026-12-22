@@ -10,7 +10,7 @@ const args=process.argv.slice(2);
 const remote=args.includes('--remote');
 const [action,file]=args.filter(a=>a!=='--remote');
 const config='wrangler.remote.json';
-const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','rejected_cards'];
+const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','rejected_cards','revenue'];
 const proofTables=['proofs','rejected_proofs'];
 const allTables=[...tables,...proofTables];
 const migrations=readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort();
@@ -140,7 +140,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0013_card_review.sql'&&[4,5,6,7,8,9,10,11,12].includes(version)&&
+   if(migrations.at(-1)==='0014_revenue.sql'&&[4,5,6,7,8,9,10,11,12,13].includes(version)&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -152,11 +152,14 @@ function main(){
      if(version<10)data.tables.cards=data.tables.cards.map(row=>({...row,identity_key:null}));
      if(version<11)data.tables.cards=data.tables.cards.map(row=>({...row,private_label:null}));
      if(version<12)data.tables.bookings=[];
-     data.tables.rejected_cards=[];
-     data.tables.rejected_proofs=[];
-     const established=new Set(['points','payouts','waivers'].flatMap(t=>data.tables[t].map(r=>r.code)));
-     data.tables.cards=data.tables.cards.map(row=>({...row,receipt:null,
-       issued:Number(['active','left','legacy'].includes(row.status)||row.identity_key!==null||established.has(row.code))}));
+     if(version<13){
+       data.tables.rejected_cards=[];
+       data.tables.rejected_proofs=[];
+       const established=new Set(['points','payouts','waivers'].flatMap(t=>data.tables[t].map(r=>r.code)));
+       data.tables.cards=data.tables.cards.map(row=>({...row,receipt:null,
+         issued:Number(['active','left','legacy'].includes(row.status)||row.identity_key!==null||established.has(row.code))}));
+     }
+     data.tables.revenue=[];
      data.schema=migrations;
    }
    const sql=validate(data);

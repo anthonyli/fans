@@ -28,6 +28,9 @@ async function api(req,env,path){
  const id=env.CREATOR_ID;
  const sql=q=>env.DB.prepare(q);
  if(!id||!env.PIN_PEPPER)return fail('本地服务未配置。',503);
+ if(path==='/api/revenue'&&req.method==='GET'){
+   return createLedger(env).revenue.publicList(Number(new URL(req.url).searchParams.get('page')??1));
+ }
  if(path==='/api/numbers'&&req.method==='GET'){
    const {results}=await sql('SELECT number FROM cards WHERE creator_id=?').bind(id).all();
    return reply(results.map(row=>row.number));

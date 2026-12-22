@@ -278,3 +278,42 @@ header nav{white-space:nowrap}
 .receipt input{font-variant-numeric:tabular-nums;color:var(--gold);padding-inline:9px;font-size:clamp(13px,3.6vw,17px)}
 .receipt .outline{padding-inline:12px}
 .application small{margin-top:12px}
+
+.public-ledger{display:block;max-width:1160px;padding:16px 0 64px}
+.public-ledger h1{font-size:clamp(30px,3.5vw,48px)}
+.public-ledger p{margin:12px 0 28px}
+.public-ledger h2{font:500 24px/1.5 var(--serif);margin:0 0 20px}
+.ledger-columns{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(260px,1fr);gap:8%}
+.public-ledger table{width:100%;border-collapse:collapse;font-size:15px}
+.public-ledger th,.public-ledger td{padding:14px 0;border-bottom:1px solid var(--line);text-align:left;font-weight:500}
+.public-ledger th,.public-ledger td:first-child{color:var(--muted);font-size:14px}
+.public-ledger tr>:last-child{text-align:right}
+.public-ledger td:last-child{color:var(--gold);font-weight:600}
+.public-ledger td.refund{color:#ffc6af}
+.source-amount{margin:24px 0}
+.source-amount span{color:#d5cfc5}
+.source-track{height:4px;margin-top:9px;background:var(--line)}
+.source-track div{background:var(--gold);height:100%}
+.ledger-empty{text-align:center;padding:40px 0}
+@media(max-width:950px){
+ header:has(a[href="#ledger"]) nav{gap:18px}
+ .ledger-columns{gap:5%}
+}
+@media(max-width:820px){
+ .ledger-columns{grid-template-columns:1fr;gap:32px}
+ .public-ledger{max-width:620px}
+ .public-ledger h2{font-size:21px;margin-bottom:10px}
+}
+@media(max-width:610px){
+ header:has(a[href="#ledger"]) .brand{font-size:0;gap:0}
+ header:has(a[href="#ledger"]) nav{flex:1;justify-content:space-between;gap:4px;margin-left:12px;font-size:12px}
+ header:has(a[href="#ledger"]) .my svg{display:none}
+ .public-ledger table,.public-ledger td:first-child,.public-ledger th{font-size:13px}
+ .public-ledger td:nth-child(2){padding-inline:8px}
+ .public-ledger p{font-size:14px}
+}
+@media(max-width:350px){
+ header:has(a[href="#ledger"]){flex-direction:column;padding:6px 0}
+ header:has(a[href="#ledger"]) .brand{font-size:18px;gap:6px}
+ header:has(a[href="#ledger"]) nav{width:100%;margin:0}
+}

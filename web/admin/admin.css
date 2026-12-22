@@ -276,19 +276,40 @@ article p{white-space:pre-wrap;color:#ddd7cd;margin:16px 0}
 .booking .review-form{border-top:1px solid var(--line);padding-top:18px}
 .booking .subtle{margin-left:auto;color:var(--dim)}
 @media(max-width:1150px){
- .mast .wrap:has(.with-bookings){flex-wrap:wrap;gap:0;padding-top:13px}
- nav.with-bookings{order:3;flex-basis:100%;justify-content:space-between;gap:8px;height:54px}
+ .mast .wrap{flex-wrap:wrap;gap:0;padding-top:13px}
+ .mast nav{order:3;flex-basis:100%;justify-content:space-between;gap:8px;height:54px}
 }
 @media(max-width:740px){
  .booking-details{grid-template-columns:1fr;gap:12px}
  .booking .byline h3{width:100%}
 }
 @media(max-width:540px){
- nav.with-bookings{display:grid;grid-template-columns:repeat(3,1fr);height:auto;gap:0}
- nav.with-bookings button{height:40px}
+ .mast nav{display:grid;grid-template-columns:repeat(3,1fr);height:auto;gap:0}
+ .mast nav.with-bookings{grid-template-columns:repeat(4,1fr)}
+ .mast nav button{height:42px}
  .booking .review-form button{flex-basis:100%}
 }
 
 .rejection-history{margin-right:auto}
 .secondary.reject{color:#ffbcab;background:#3b2522;border-color:#b96c5e88}
 .secondary.reject:hover:not(:disabled){background:#502d28;color:#ffd1c5;border-color:#dc907f}
+
+.receipt-line{display:grid;grid-template-columns:110px 1fr auto auto;align-items:center;gap:32px;padding:14px 0}
+.receipt-line time,.receipt-line small{color:var(--dim)}
+.receipt-line small{display:block;margin-top:4px}
+.receipt-line div:nth-child(3){text-align:right;font-variant-numeric:tabular-nums}
+.receipt-line strong{color:var(--gold);font-size:16px}
+.receipt-actions,.receive,.receive label{display:flex;align-items:center;gap:18px}
+.receipt-actions button{min-height:42px}
+.receipt-actions button:last-child{color:#ffbcab}
+.receive label{gap:10px;white-space:nowrap;min-width:0}
+.receive input[type=date]{min-width:148px}
+@media(min-width:1151px){nav.with-bookings{gap:clamp(10px,1.35vw,23px)}}
+@media(max-width:740px){
+ .receipt-line{grid-template-columns:1fr auto;gap:6px 12px}
+ .receipt-line time,.receipt-actions{grid-column:1/-1}
+ .receipt-actions{justify-content:flex-end;gap:24px}
+ .receive input[type=date]{min-width:0;width:100%;font-size:16px}
+ .receive{flex-wrap:wrap;gap:12px}
+ .receive label,.receive button{width:100%}
+}

@@ -1,3 +1,4 @@
+import {PublicLedger} from './PublicLedger'
 import {type Audience,groupNames,shares} from '../shared/groups'
 import {useState,useEffect,useRef,FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -15,6 +16,7 @@ import {Gallery} from './Gallery'
 import {CardWall,warmWall} from './CardWall'
 import {indexFor} from '../shared/editions'
 import './style.css'
+import '../shared/revenue.css'
 import {RewardRules} from './RewardRules'
 
 function invitation(value:string){
@@ -242,8 +244,9 @@ function Lookup({show,upload,update}:{show:(p:Account)=>void,upload:boolean,upda
  </>
 }
 
-type View='wall'|'proof'|'welcome'|'pick'|'register'|'application'|'income'|'profile'
+type View='ledger'|'wall'|'proof'|'welcome'|'pick'|'register'|'application'|'income'|'profile'
 function publicView():View{
+ if(location.hash==='#ledger')return 'ledger'
  if(location.hash==='#pick'&&!incoming)return 'pick'
  return location.hash==='#numbers'?'wall':location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome'
 }
@@ -274,7 +277,8 @@ function App(){
   info.current?.showModal()
  }
  const proof=view==='profile'?profile:undefined
- const home=view==='welcome',wall=view==='wall'
+ const home=view==='welcome',wall=view==='wall',ledger=view==='ledger'
+ const publicNav=home||wall||ledger
  useEffect(()=>{
    if(home)warmWall(api)
  },[home])
@@ -315,14 +319,15 @@ function App(){
   <header>
    <button className="brand" aria-label="ORIGIN 首页" onClick={()=>move('welcome')}><Mark/>ORIGIN</button>
    <nav aria-label="主导航">
-    {(home||wall)&&<a href="#numbers" aria-current={wall?'page':undefined} onPointerEnter={()=>warmWall(api)} onFocus={()=>warmWall(api)}>已发身份卡</a>}
-    {wall?<a href="#rules">分红规则</a>:home?<button onClick={()=>{
+    {publicNav&&<a href="#numbers" aria-current={wall?'page':undefined} onPointerEnter={()=>warmWall(api)} onFocus={()=>warmWall(api)}>已发身份卡</a>}
+    {publicNav&&<a href="#ledger" aria-current={ledger?'page':undefined}>公开账本</a>}
+    {wall||ledger?<a href="#rules">分红规则</a>:home?<button onClick={()=>{
      const rules=document.getElementById('rules')
      rules?.focus({preventScroll:true})
      rules?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})
    }}>分红规则</button>:<button onClick={()=>showInfo(false)}>计划说明</button>}<button onClick={openProofs}>贡献证明</button><button className="my" onClick={()=>move('income')}><ScanLine/>我的收益</button></nav>
   </header>
-  {wall?<CardWall api={api} back={()=>move('welcome')}/>:<main>
+  {ledger?<PublicLedger api={api} back={()=>move('welcome')}/>:wall?<CardWall api={api} back={()=>move('welcome')}/>:<main>
    <div className="display">
     {view!=='application'&&<Showcase index={home?sample:indexFor(proof?.tier||(view==='pick'||view==='register'?tier:''))} number={proof?.number||(view==='pick'||view==='register'?number:1)} code={proof?.code}/>}
    </div>
@@ -352,7 +357,7 @@ function App(){
    </div>
   </main>}
   {home&&<><Gallery index={sample} preview={preview}/><RewardRules/></>}
-  <Footer home={home||wall} showInfo={showInfo}/>
+  <Footer home={publicNav} showInfo={showInfo}/>
   {upload&&proof&&<Proofs number={proof.number} code={proof.code} status={proof.status} close={()=>setUpload(false)} api={api}/>}
   <dialog ref={claimDialog} className="claim-dialog" aria-labelledby="claim-title" onCancel={e=>{if(checking)e.preventDefault()}}>
    <button className="close" disabled={checking} aria-label="关闭" onClick={()=>claimDialog.current?.close()}><X/></button>

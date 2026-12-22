@@ -1,3 +1,4 @@
+import {beijingDate} from '../shared/Revenue'
 import {useEffect,useState} from 'react'
 import {ChevronLeft,ChevronRight} from 'lucide-react'
 import {call} from './model'
@@ -7,7 +8,7 @@ const states={pending:'待确认',confirmed:'已确认',cancelled:'已取消'}
 type Status=keyof typeof states
 type Booking={
  id:number,slot:string,mode:'online'|'offline',minutes:number,price:number,requested_discount:number,
- name:string,wechat:string,contact:string,topic:string
+ payment?:'paid'|'refunded',name:string,wechat:string,contact:string,topic:string
 }
 type List={counts:Record<Status,number>,items:Booking[],pageSize:number}
 type Decision='confirm'|'original'|'cancel'
@@ -35,7 +36,7 @@ export function Bookings({refresh}:{refresh:number}){
    const cancel=decision==='cancel',original=decision==='original'
    const amount=item.price+(original?item.requested_discount:0)
    const subject=item.name+' · '+item.slot.replace('T',' ')
-   const question=cancel?'取消 '+subject+' 的预约并释放时段？':
+   const question=cancel?'取消 '+subject+' 的预约并释放时段？'+(item.payment==='paid'?'已入账金额将保留，实际退款后请到公开账本登记。':''):
      subject+'\n'+(original?'已与对方商定按原价':item.requested_discount?'已核实关注满 7 天，按粉丝价':'按预约价')+' ¥'+amount+' 确认预约？'
    if(!window.confirm(question))return
    run(async()=>{
@@ -64,6 +65,7 @@ export function Bookings({refresh}:{refresh:number}){
          <span>{item.mode==='online'?'线上':'线下'}咨询 · {item.minutes} 分钟</span>
          <strong>¥{item.price}</strong>
          {status==='pending'&&item.requested_discount>0&&<span className="state">已申请减 ¥{item.requested_discount}，待核对关注时间</span>}
+         {item.payment&&<span className="state">{item.payment==='paid'?'已入账':'已退款'}</span>}
          <small>预约 #{item.id}</small>
        </div>
        <div className="booking-details">
@@ -78,6 +80,18 @@ export function Bookings({refresh}:{refresh:number}){
            <button className="primary" disabled={busy} onClick={()=>decide(item,'confirm')}>{item.requested_discount?'按粉丝价确认':'确认预约'}</button>
            {item.requested_discount>0&&<button className="secondary" disabled={busy} onClick={()=>decide(item,'original')}>按原价 ¥{item.price+item.requested_discount} 确认</button>}
          </>}
+         {status==='confirmed'&&!item.payment&&<form className="receive" onSubmit={event=>{
+           event.preventDefault()
+           const day=new FormData(event.currentTarget).get('day')
+           if(!window.confirm('已收到 ¥'+item.price+'？确认后，公开账本将显示 '+day+' 的付费咨询收入。'))return
+           run(async()=>{
+             await call('revenue-booking',{id:item.id,slot:item.slot,price:item.price,page,day})
+             reload(n=>n+1)
+           },'收款已记入公开账本。')
+         }}>
+           <label>到账日期<input name="day" type="date" required max={beijingDate()} defaultValue={beijingDate()}/></label>
+           <button className="primary" disabled={busy}>确认收款并入账</button>
+         </form>}
          <button className="subtle" disabled={busy} onClick={()=>decide(item,'cancel')}>取消预约</button>
        </div>}
      </article>)}

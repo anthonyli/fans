@@ -1,3 +1,4 @@
+import {revenueActions} from './revenue.js';
 import {sharedCoffee,coffeeAdmin} from './coffee.js';
 import '../shared/rewards.js';
 import {proofActions} from './proofs.js';
@@ -18,6 +19,7 @@ export function createLedger(env){
  const coffeeEnabled=sharedCoffee(env)||(!!env.COFFEE_ADMIN && !!id && id===env.COFFEE_OWNER_ID);
  const sql=(q,...params)=>db.prepare(q).bind(id,...params);
  const rows=async(...args)=>(await sql(...args).all()).results;
+ const revenue=revenueActions({env,sql,reply,fail,coffeeEnabled});
  const proofs=proofActions({id,db,sql,rows,reply,fail,text});
  const revision=async()=>(await sql('SELECT revision FROM creators WHERE id=?').first()).revision;
  async function profile(code){
@@ -96,14 +98,18 @@ export function createLedger(env){
    return reply({year,pool:Number(pool),count:lines.length});
  }
  async function admin(action,b){
+   if(action==='revenue'||action.startsWith('revenue-'))return revenue.admin(action,b);
    const {code}=b;
    if(action==='bookings'||action==='booking-update'){
      if(!coffeeEnabled)return fail('未开通预约管理。',404);
      const {status,page,id,slot,decision}=b;
      try{
        const result=await coffeeAdmin(env,{action,status,page,id,slot,decision});
-       if(result.headers.get('content-type')?.includes('application/json') && [200,400,409].includes(result.status))
-         return reply(await result.json(),result.status);
+       if(result.headers.get('content-type')?.includes('application/json') && [200,400,409].includes(result.status)){
+         const data=await result.json();
+         if(action==='bookings'&&result.ok&&status!=='pending')await revenue.markBookings(data.items);
+         return reply(data,result.status);
+       }
      }catch{/* Keep other admin features available if Coffee is offline. */}
      return fail('暂时连不上 Coffee，请检查预约服务后刷新。',503);
    }
@@ -217,5 +223,5 @@ export function createLedger(env){
    }else return fail('未找到操作。',404);
    return saved?reply({ok:true}):fail('记录不存在、状态已变化或操作已完成，请刷新。',409);
  }
- return {admin,publicCard,privateCard,proofs};
+ return {admin,revenue,publicCard,privateCard,proofs};
 }
