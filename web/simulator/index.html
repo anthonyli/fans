@@ -125,7 +125,7 @@ summary{font-size:14px;cursor:pointer}
 <details>
 <summary>查看晋升门槛和同级权重</summary>
 <div id="levels"></div>
-<p>按累计贡献晋升，最低保留初始等级。初始授予和免折扣成员使用全额权重。凝气的基础权重为 1。</p>
+<p>网上粉丝从筑基起参与荣誉分红，手动升级和贡献晋升都按七折。受邀成员在授予等级享全额，贡献晋升按七折。累计贡献达到更高等级才会自动升级。</p>
 </details>
 <hr>
 <h2>本年已核实的贡献</h2>
@@ -261,7 +261,7 @@ function renderReview(current,profiles,pool,points,total,amount,index,fixed){
  el('approve').disabled=el('reject').disabled=!pending||!el('comment').value.trim();
  show('apply',request?.status==='returned'?'重新提交':'提交申请');
  show('state',!promoted?'无需申请':statusNames[request?.status]||'可申请');
- let text='仅贡献晋升的成员需要申请。';
+ let text='当前等级没有折扣，无需申请。';
  if(promoted){
    text='获批后，本等级按全额权重分配。下次晋升需重新申请。';
    if(pending)text='审核期间仍按七折计算。批准仅对当前等级生效。';

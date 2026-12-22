@@ -231,7 +231,9 @@ export function MemberEditor({member:m,reload}:{member:Member,reload:Reload}){
  useEffect(()=>{run(async()=>set(await call('events',{code:m.code})))},[m.code,m.score])
  return <>
   <MemberHeading key={m.label} member={m} reload={reload}/>
-  <dl><dt>{m.platform||'平台账号'}</dt><dd>{m.fan||'待登记'}</dd><dt>{channels[m.channel]||'联系方式'}</dt><dd>{m.contact||'待登记'}</dd><dt>分红资格</dt><dd>{m.invited?'基础、荣誉、专享':m.audience==='invited'?'基础、荣誉':'基础'}</dd><dt>荣誉权重</dt><dd>{m.audience==='invited'?m.weight:'—'}</dd></dl>
+  <dl><dt>{m.platform||'平台账号'}</dt><dd>{m.fan||'待登记'}</dd><dt>{channels[m.channel]||'联系方式'}</dt><dd>{m.contact||'待登记'}</dd><dt>分红资格</dt><dd>{m.invited?'基础、荣誉、专享':m.audience==='invited'?'基础、荣誉':'基础'}</dd>
+   <dt>荣誉权重</dt><dd>{m.audience==='invited'?<>{m.weight}{m.weightBasis&&<small>{m.weightBasis}</small>}</>:'—'}</dd>
+  </dl>
   {verified?<MemberCard key={m.tier} member={m}/>:<div className="card-download">
    {canReject&&<button type="button" className="secondary reject" disabled={busy} onClick={()=>{
      if(!confirm('确认拒绝 '+num(m.number)+' 的申请？编号、平台账号和联系方式会立即释放。'+(m.invited?'本次邀请码也将失效。':'')+'后台保留拒绝记录，此操作无法撤销。'))return
@@ -253,7 +255,8 @@ export function MemberEditor({member:m,reload}:{member:Member,reload:Reload}){
    },'成员资料已保存')
   }}>
    <div className="pair"><label>关注核验<select name="status" value={status} onChange={e=>changeStatus(e.target.value)}>{Object.entries(states).filter(([key])=>key!=='legacy'&&(key!=='left'||m.issued)).map(([key,name])=><option key={key} value={key}>{key==='active'&&canReject?'已关注（通过）':name}</option>)}</select></label>
-    <label>初始境界<Tier value={m.initial}/></label></div>
+    <label>手动授予境界<Tier value={m.initial}/></label></div>
+   <small>贡献分照常累计，只有达到更高境界才会自动升级。{m.invited?'受邀成员按授予境界享全额权重，贡献晋升按七折。':'网上粉丝从筑基起参与荣誉分红，手动升级和贡献晋升都按七折。'}本级免折扣获批后按全额计算。</small>
    <label>唯一身份标识（仅后台可见）
     <input key={m.identity_key} name="identity_key" required={status==='active'||!!m.identity_key} maxLength={64}
      defaultValue={m.identity_key??''} autoComplete="off" placeholder="例如内部会员编号 M-1028" aria-describedby="identity-hint"/>

@@ -13,14 +13,36 @@ test('首页六境的全额、晋升和免折扣权重与实际结算一致',()=
  assert.deepEqual(levels.map(r=>r.min),[0,1,10,40,100,200])
  for(const [i,rank] of levels.entries()){
   const waived=member(0,rank.min,[{tier:i,status:'approved'}])
-  const {profiles}=settle([member(i),member(0,rank.min),waived,{...waived,follow:'left'}],weights,pool)
-  assert.deepEqual(profiles.map(r=>r.tier),[i,i,i,i])
-  assert.deepEqual(profiles.map(r=>r.units/10),[rank.weight,i?rank.weight*promotionTenths/10:1,rank.weight,0])
+  const invited={...member(i),invited:true}
+  const {profiles}=settle([invited,member(i),member(0,rank.min),waived,{...waived,follow:'left'}],weights,pool)
+  const discounted=i?rank.weight*promotionTenths/10:1
+  assert.deepEqual(profiles.map(r=>r.tier),[i,i,i,i,i])
+  assert.deepEqual(profiles.map(r=>r.units/10),[rank.weight,discounted,discounted,rank.weight,0])
  }
 })
 
 const direct=()=>({...member(2),invited:true})
 const sum=values=>values.reduce((a,b)=>a+b,0n)
+test('网上粉丝手动升级和贡献晋升同级同权，受邀授予全额，只有受邀者有专享',()=>{
+ const r=settleGroups([member(),member(2),member(0,10),member(2,10),direct()],weights,pool,30)
+ assert.deepEqual(r.scores,[0,70,70,70,100])
+ // Equal weights can differ by one cent when the last cents are allocated.
+ const honors=r.parts.slice(1,4).map(p=>Number(p.honor))
+ assert.ok(Math.min(...honors)>0&&Math.max(...honors)-Math.min(...honors)<=1)
+ assert.deepEqual(r.parts.map(p=>p.seat),[0n,0n,0n,0n,400000n])
+ assert.ok(r.parts.every(p=>p.base===6000n))
+ assert.equal(sum(r.amounts)+r.reserve,pool)
+})
+
+test('手动升级不叠加折扣，免折扣限本级，贡献更高时按更高境界计',()=>{
+ const waiver=[{tier:2,status:'approved'}]
+ const r=settleGroups([member(2,0,waiver),member(3,10,waiver),member(1,40),
+   {...member(1,40),invited:true},{...member(2),follow:'left'}],weights,pool,30)
+ assert.deepEqual(r.scores,[100,140,140,140,0])
+ assert.deepEqual(r.profiles.map(p=>p.tier),[2,3,3,3,2])
+ assert.equal(r.amounts[4],0n)
+})
+
 test('30 个受邀名额只到 10 位，专享空席 8 万入池，全额对账',()=>{
  const members=[...Array.from({length:10},direct),...Array.from({length:990},()=>member())]
  const r=settleGroups(members,weights,pool,30)

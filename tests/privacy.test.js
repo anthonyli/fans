@@ -142,6 +142,19 @@ test('public cards, private amounts and independent creators',async t=>{
  assert.deepEqual([statement.amount,statement.budget,statement.portion,statement.audience],['¥124,060','¥300,000','50 / 50','invited']);
  const fanStatement=await (await post('statement',{code:fan.code,pin:query.pin})).json();
  assert.deepEqual([fanStatement.amount,fanStatement.portion,fanStatement.audience],['¥60','—','public']);
+ // An admin grant changes future honor participation, never a closed year's bill.
+ const upgrade={...member,code:fan.code,identity_key:'member-521',initial:2};
+ assert.equal((await admin('member',upgrade)).status,200);
+ const upgraded=await notes();
+ assert.deepEqual([upgraded.kind,upgraded.tier,upgraded.score,upgraded.weight,upgraded.invited],['public','结丹',0,7,0]);
+ const next=await (await admin('preview',{...budget,year:2027})).json();
+ assert.deepEqual([next.lines[1].units,next.lines[1].honor,next.lines[1].seat],[70,12000000,0]);
+ assert.equal(next.lines[1].basis,upgraded.weightBasis);
+ assert.equal((await admin('finalize',{...budget,year:2027,snapshot:next.snapshot.replace('reserve-v2','reserve-v1')})).status,409);
+ const prior=await (await post('statement',{code:fan.code,pin:query.pin})).json();
+ assert.equal(prior.canApply,true);
+ assert.deepEqual(prior.history,fanStatement.history);
+ await admin('member',{...upgrade,initial:0});
  db.exec("UPDATE cards SET status='active' WHERE creator_id='personal' AND number=520; UPDATE cards SET status='left', initial=5 WHERE number=1000");
  const add=db.prepare("INSERT INTO cards(creator_id,code,number,salt,verifier,status,initial,identity_key) VALUES('personal',?,?,'s','v','active',?,?)");
  for(let i=1;i<1000;i++)if(i!==520&&i!==521)add.run(String(10000+i).padStart(16,'0'),i,(i%5)+1,'member-'+i);
@@ -364,6 +377,33 @@ test('shared claims start as 凝气, special grants come only from the creator',
  assert.equal(after.reserve,before.reserve);
  assert.equal((await member(1)).kind,'public');
  assert.equal((await member(1)).audience,'invited');
+ for(const [number,weight] of [[1,7],[2,7],[3,10],[4,10]]){
+   const {code,identity_key,title}=await member(number);
+   assert.equal((await post('admin/member',{code,status:'active',identity_key,title,initial:2})).status,200);
+   const updated=await member(number);
+   assert.deepEqual([updated.weight,updated.score],[weight,number===1?10:0]);
+ }
+ const adjusted=await preview();
+ assert.deepEqual(adjusted.lines.map(l=>l.units),[70,70,100,100]);
+ assert.deepEqual(adjusted.lines.map(l=>l.seat),[0,0,400000,400000]);
+ assert.equal(adjusted.lines[1].basis,'手动升级 · 七折');
+ // Both a public fan and an invited member have been granted 结丹. Points accumulate
+ // independently. Reaching the same tier must not change the rate or grant source.
+ for(const [number,grantedWeight] of [[2,7],[3,10]]){
+   const {code}=await member(number);
+   for(const [delta,total] of [[5,5],[5,10],[29,39],[1,40]]){
+     const entry={code,score:delta,reason:'反馈',event:'grant-'+number+'-'+total};
+     assert.equal((await post('admin/score',entry)).status,200);
+     const m=await member(number);
+     const tier=total<40?'结丹':'元婴',weight=total<40?grantedWeight:14;
+     assert.deepEqual([m.initial,m.score,m.tier,m.weight],[2,total,tier,weight]);
+     const card=await (await post('public',{code})).json();
+     assert.deepEqual([card.contribution,card.tier],[total,tier]);
+     assert.equal((await wall()).find(c=>c.number===number).tier,tier);
+     const line=(await preview()).lines.find(l=>l.number===number);
+     assert.deepEqual([line.units,line.seat],[weight*10,number===3?400000:0]);
+   }
+ }
  assert.equal((await post('admin/finalize',{...budget,snapshot:before.snapshot})).status,409);
 });
 

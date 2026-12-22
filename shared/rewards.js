@@ -63,12 +63,16 @@ function profile(member,w){
  const prior=Number(member.prior);
  const earned=w.reduce((sum,v,i)=>sum+v*Number(member.counts[i]),Number(member.extra));
  const tier=tierFor(member.initial,prior+earned);
- const promoted=tier>Number(member.initial);
+ // A manual grant sets a floor for everyone. Only an invite grants full weight at that floor.
+ const fromScore=tier>Number(member.initial);
+ const promoted=fromScore||(!member.invited&&tier>0);
  const request=member.requests.findLast(item=>item.tier===tier);
  const approved=promoted&&request?.status==='approved';
  const left=member.follow==='left';
  const rate=left?0:promoted&&!approved?promotionTenths:10;
- const origin=left?'已取关 · 不参与分配':!tier?'凝气 · 基础权重':!promoted?'初始授予':approved?'晋升已免折扣':'贡献晋升 · 七折';
+ const origin=left?'已取关 · 不参与分配':!tier?'凝气 · 基础权重'
+   :!promoted?'受邀授予 · 全额':approved?'晋升已免折扣'
+   :fromScore?'贡献晋升 · 七折':'手动升级 · 七折';
  // Integer tenths keep the largest-remainder allocation exact.
  // Origin is immutable. A promotion changes the pool, never the invitation record.
  const audience=member.invited||promoted?'invited':'public';

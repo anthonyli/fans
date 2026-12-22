@@ -79,7 +79,7 @@ export function createLedger(env){
    const lines=eligible.map((m,i)=>({number:m.number,code:m.code,audience:profiles[i].audience,
      amount:Number(amounts[i]),units:profiles[i].units,basis:profiles[i].origin,
      base:Number(parts[i].base),honor:Number(parts[i].honor),seat:Number(parts[i].seat)}));
-   const snapshot=['reserve-v1',year,income,bps,seats,version].join('-');
+   const snapshot=['reserve-v2',year,income,bps,seats,version].join('-');
    if(!commit)return reply({snapshot,pool:Number(pool),seats,summary,reserve:Number(reserve),lines});
    if(body.snapshot!==snapshot)return fail('名单、名额或规则已变化，请重新预览。',409);
    // One annual row is both the immutable snapshot and the unique reserve credit.
@@ -124,7 +124,8 @@ export function createLedger(env){
      ]);
      const profiles=settle(members.map(forScoring),weights,0n).profiles;
      return reply({capacity,invitations,proofs:proofList,waivers,years,coffeeEnabled,
-       members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,weight:profiles[i].units/10}))});
+       members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,
+         weight:profiles[i].units/10,weightBasis:m.status==='active'?profiles[i].origin:''}))});
    }
    if(action==='limit'){
      if(!Number.isInteger(b.seats)||b.seats<0||b.seats>1000)return fail('受邀上限应为 0 到 1000 的整数。');

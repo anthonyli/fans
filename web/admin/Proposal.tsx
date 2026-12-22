@@ -38,7 +38,7 @@ export function Proposal({limit}:{limit:number}){
   </section>
   <div className="trial-key">
    <div><h3>20%　基础</h3><p>每席一份。受邀和晋升后仍然保留，空席和取关的份额转入备用奖池。</p></div>
-   <div><h3>40%　荣誉</h3><p>受邀和晋升成员按权重分。晋升按同级七折，特殊贡献可申请免折扣。</p></div>
+   <div><h3>40%　荣誉</h3><p>网上粉丝手动升级或贡献晋升按七折。受邀成员在授予境界享全额，贡献晋升按七折。</p></div>
    <div><h3>40%　专享</h3><p>按受邀上限 {limit} 席核算。只有符合资格的受邀人领取，其余留在备用奖池。</p></div>
   </div>
  </>
