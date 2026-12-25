@@ -1,3 +1,5 @@
+import {Withdrawals} from './Withdrawals'
+import {payoutLabel,type PayoutStatus} from '../shared/payout'
 import {useState,useEffect} from 'react'
 import {beijingDate} from '../shared/Revenue'
 import {ArrowRight} from 'lucide-react'
@@ -10,7 +12,7 @@ type Plan={summary:Array<{key:keyof typeof shares,count:number,amount:number,hel
  lines:Array<{number:number,basis:string,base:number,honor:number,seat:number,amount:number}>}
 const names={due:'待联系',contacted:'已联系',sent:'已转账',confirmed:'已确认'}
 const next={due:'contacted',contacted:'sent',sent:'confirmed',confirmed:null} as const
-type Bill={base_amount:number|null,honor_amount:number|null,seat_amount:number|null,audience:Audience|null,code:string,state:keyof typeof names,sent_at:string,amount:number}
+type Bill=PayoutStatus&{base_amount:number|null,honor_amount:number|null,seat_amount:number|null,audience:Audience|null,code:string,sent_at:string|null}
 export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>void,reload:Reload}){
  const [plan,set]=useState<Plan>(),[year,pick]=useState(data.years[0]?.year),[rows,list]=useState<Bill[]>([])
  const {run,busy,notice}=useAction()
@@ -44,6 +46,7 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
  }
  return <>
   <div className="title"><h1>年度结算</h1><p>基础 20% 按 1,000 席，荣誉 40% 按权重，专享 40% 按 {data.capacity.seats} 个受邀名额。结余留作备用。</p></div>
+  <Withdrawals data={data} open={open} reload={reload}/>
   <section className="ledger budget">
    <div className="bar"><h2>备用奖池</h2><strong className="gold-sum">{yuan(data.years.reduce((sum,y)=>sum+(y.reserve??0),0))}</strong></div>
    <p>只累计已确认账单中的结余。预览不会入池，也不会自动发放。</p>
@@ -92,11 +95,11 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
    {!!year&&<select aria-label="账单年度" disabled={busy} value={year} onChange={e=>pick(+e.target.value)}>{data.years.map(y=><option key={y.year} value={y.year}>{y.year} 年 · {yuan(y.pool)}</option>)}</select>}</div>
    {saved&&saved.reserve!==null&&<p>本年应发 {yuan(saved.pool-saved.reserve)}　已入奖池 {yuan(saved.reserve)}</p>}
    {saved&&saved.invite_pool!==null&&<p>邀请与晋升组 {yuan(saved.invite_pool)}　普通粉丝组 {yuan(saved.pool-saved.invite_pool)}</p>}
-   <p>点击编号查看联系方式。这里只记录转账进度，款项由你本人转账。</p>
+   <p>已有提现申请的账单在上方处理。未申请的账单仍可主动联系并登记转账。</p>
    {!year?<Empty title="还没有已结算的账单"/>:rows.map(b=>{
-    const member=members.get(b.code)!,step=next[b.state]
+    const member=members.get(b.code)!,step=b.withdrawal?null:next[b.state]
     return <div className="line" key={b.code}><button className="subtle" onClick={()=>open(b.code)}>{num(member.number)}</button>
-     {b.base_amount!==null?<small>基础 {yuan(b.base_amount)} · 荣誉 {yuan(b.honor_amount!)} · 专享 {yuan(b.seat_amount!)}</small>:<span>{b.audience?groupNames[b.audience]:'历史账单'}</span>}<b>{yuan(b.amount)}</b><span>{b.amount?names[b.state]:'无应付款'}</span><small>{b.sent_at}</small>
+     {b.base_amount!==null?<small>基础 {yuan(b.base_amount)} · 荣誉 {yuan(b.honor_amount!)} · 专享 {yuan(b.seat_amount!)}</small>:<span>{b.audience?groupNames[b.audience]:'历史账单'}</span>}<b>{yuan(b.amount)}</b><span>{b.amount&&!b.withdrawal&&b.state==='due'?'未申请':payoutLabel(b)}</span><small>{b.withdrawal_comment||b.sent_at}</small>
      {step&&b.amount>0&&<button className="secondary" disabled={busy} onClick={()=>{
        if(confirm('确认把 '+num(member.number)+' 的 '+yuan(b.amount)+' 登记为「'+names[step]+'」？'))
          run(async()=>{await call('pay',{year,code:b.code,state:step});list(await call('bills',{year}))})

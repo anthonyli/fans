@@ -121,6 +121,11 @@ option{background:#19191b}
 .facts b,.bill b{color:var(--paper);font-weight:500;overflow-wrap:anywhere;text-align:right}
 .bill strong{display:block;color:var(--gold);font:500 44px/1.2 var(--serif);margin:12px 0}
 summary{cursor:pointer;color:var(--gold);padding:10px 0}
+.withdrawal .between{flex-wrap:wrap}
+.withdrawal .primary{min-height:42px;padding:8px 16px}
+.withdrawal small{overflow-wrap:anywhere}
+.withdrawal form{margin-top:14px}
+.withdrawal .text{margin-top:0}
 #apply .inline{margin-top:10px}
 #lock{margin-top:12px}
 .error{color:#ffc6af;margin:12px 0;font-size:14px}

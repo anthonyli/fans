@@ -328,3 +328,7 @@ article p{white-space:pre-wrap;color:#ddd7cd;margin:16px 0}
  .receipt-line .dividend-option,.receipt-actions{grid-column:1/-1}
  .receipt-actions{justify-content:space-between}
 }
+
+.cashout .review-form{margin-top:14px}
+.cashout .review-form span{color:var(--gold);margin-right:auto}
+.cashout .byline b{font-size:17px;font-variant-numeric:tabular-nums}

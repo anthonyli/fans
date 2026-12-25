@@ -1,3 +1,5 @@
+import {type PayoutStatus,canWithdraw,payoutLabel} from '../shared/payout'
+import {amount} from '../shared/Revenue'
 import {PublicLedger} from './PublicLedger'
 import {type Audience,groupNames,shares} from '../shared/groups'
 import {useState,useEffect,useRef,FormEvent} from 'react'
@@ -46,7 +48,7 @@ function recent():Card|undefined{
  }catch{}
 }
 type Account=Card&{title:string,tier:string,status:string,contribution:number}
-type Payout={base_amount:number|null,honor_amount:number|null,seat_amount:number|null,year:number,state:string,amount:number}
+type Payout=PayoutStatus&{base_amount:number|null,honor_amount:number|null,seat_amount:number|null}
 type Bill={audience?:Audience|null,year?:number,amount:string,portion:string,basis:string,budget:string,history:Payout[],canApply:boolean,waiver?:{state:string,comment:string}}
 async function api<T>(path:string,data?:object):Promise<T>{
  const result=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{signal:AbortSignal.timeout?.(10000)})
@@ -64,7 +66,7 @@ const intro=<><h2>同行计划</h2>
  <p>感谢最早关注我的 1,000 位朋友。在首页点「领取身份卡」就能选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请链接或邀请码。</p>
  <h3>一人一号</h3><p>从 0001 到 1000 里任选一个空号。提交后暂留编号，请保存申请码。核验通过后到「我的收益」领取身份卡，未通过则释放编号。卡册只展示编号和境界。号码大小不会影响荣誉和回馈。</p>
  <h3>如何记录贡献</h3><p>打开「贡献证明」，识别你的身份卡，写下你做了什么，可附作品链接。创作者审核通过后计分。</p><h3>长期贡献与年度回馈</h3><p>保持关注并通过核验就能参与。基础分红占 {shares.base}%，荣誉分红占 {shares.honor}%，受邀专享占 {shares.seat}%。空席结余进入备用奖池。网上粉丝从筑基起参与荣誉分红，手动升级和贡献晋升都按同级七折计算荣誉权重，特殊贡献可申请免折扣。每年以实际结算为准，不承诺固定收益。取关即放弃收益。</p>
- <h3>可以分享的身份卡</h3><p>条形码可查荣誉和贡献，金额须输入查询密码。发放前我会单独联系你核对并转账，不会索要支付密码或验证码。</p></>
+ <h3>可以分享的身份卡</h3><p>条形码可查荣誉和贡献，在「我的收益」输入查询密码后可查看账单、申请提现。审核通过后我会单独联系你核对并转账，不会索要支付密码或验证码。</p></>
 
 function Pick({num,onSelect,next,tier,claim}:{num:number,onSelect:(n:number)=>void,next:()=>void,tier:string,claim:()=>void}){
  const [taken,setTaken]=useState<Set<number>|null>(null),[page,setPage]=useState(Math.floor((num-1)/20))
@@ -133,11 +135,11 @@ function Register({number,finish,invite,tier}:{number:number,invite:string,tier:
   <Notice text={error}/><button className="primary wide" disabled={busy}>{busy?'正在提交…':'提交申请'}<ArrowRight/></button>
  </form>
 }
-const stateNames:Record<string,string>={due:'待联系',contacted:'已联系',sent:'已转账',confirmed:'已确认'}
+
 function AccountView({profile,openProofs}:{profile:Account,openProofs:()=>void}){
- const [pin,setPin]=useState(''),[bill,setBill]=useState<Bill>(),[error,setError]=useState(''),[waiting,setWaiting]=useState(false)
- const version=useRef(0)
- function lock(){version.current++;setPin('');setBill(undefined);setError('');setWaiting(false)}
+ const [withdrawYear,chooseYear]=useState<number>(),[bill,setBill]=useState<Bill>(),[error,setError]=useState(''),[waiting,setWaiting]=useState(false)
+ const version=useRef(0),unlockForm=useRef<HTMLFormElement>(null)
+ function lock(){version.current++;unlockForm.current?.reset();chooseYear(undefined);setBill(undefined);setError('');setWaiting(false)}
  useEffect(()=>{
   const hide=()=>{if(document.hidden)lock()}
   window.addEventListener('pagehide',lock);document.addEventListener('visibilitychange',hide)
@@ -147,31 +149,51 @@ function AccountView({profile,openProofs}:{profile:Account,openProofs:()=>void})
  async function unlock(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(waiting)return
   const data=new FormData(e.currentTarget),reason=data.get('reason'),rev=version.current
-  setWaiting(true);setError('');setPin('')
-  try{const result=await api<Bill>(reason?'apply':'statement',{code:profile.code,pin,reason})
-    if(version.current===rev)setBill(result)
+  const year=data.get('year'),credentials={code:profile.code,pin:data.get('pin')}
+  const input=e.currentTarget.elements.namedItem('pin') as HTMLInputElement
+  input.value=''
+  setWaiting(true);setError('')
+  try{
+    const result=year?await api<Bill>('withdraw',{...credentials,year:Number(year)})
+      :reason?await api<Bill>('apply',{...credentials,reason}):await api<Bill>('statement',credentials)
+    if(version.current===rev){setBill(result);chooseYear(undefined)}
   }catch(e){if(version.current===rev)setError(errorText(e))}
   finally{if(version.current===rev)setWaiting(false)}
  }
- const password=<input type="password" id={bill?'confirm':'pin'} placeholder="6 位查询密码" aria-label="查询密码" required pattern="[0-9]{6}" value={pin} onChange={e=>setPin(e.target.value)} inputMode="numeric" maxLength={6} autoComplete="off"/>
+ const password=(id:string)=><input type="password" name="pin" id={id} placeholder="6 位查询密码" aria-label="查询密码" required pattern="[0-9]{6}" inputMode="numeric" maxLength={6} autoComplete="off"/>
  return <>
   <h2>身份卡 · {serial(profile.number)}</h2>
   <div className="facts"><div>当前境界<b>{profile.tier}</b></div><div>累计贡献<b>{profile.contribution} 分</b></div>{profile.title&&<div>特别称号<b>{profile.title}</b></div>}</div>
-  {!bill?<form onSubmit={unlock} className="unlock">
-   <div className="inline">{password}<button className="primary" id="reveal" disabled={waiting}><LockKeyhole/>查看金额</button></div>
+  {!bill?<form ref={unlockForm} onSubmit={unlock} className="unlock">
+   <div className="inline">{password('pin')}<button className="primary" id="reveal" disabled={waiting}><LockKeyhole/>查看金额</button></div>
    <small>连续输错 5 次，暂停查询 15 分钟。</small>
   </form>:<section className="bill">
    <div className="between"><span>{bill.year?bill.year+' 年度回馈':'年度回馈'}</span><button type="button" id="lock" onClick={lock}><EyeOff/>隐藏金额</button></div>
    <strong id="estimate">{bill.amount}</strong>
+   <div aria-live="polite">{bill.history.filter((line,i)=>i===0||line.state==='due'&&line.amount>0).map(line=>
+    <div key={line.year} className="withdrawal">
+     <div className="between"><span>{line.year===bill.year?'':line.year+' 年 · '+amount(line.amount)+' · '}{payoutLabel(line)}</span>
+      {canWithdraw(line)&&withdrawYear!==line.year&&<button className="primary" disabled={waiting} onClick={()=>{chooseYear(line.year);setError('')}}>
+       {line.withdrawal==='returned'?'重新申请':'申请提现'}</button>}
+     </div>
+     {line.withdrawal_comment&&<small>退回原因　{line.withdrawal_comment}</small>}
+     {line.withdrawal==='approved'&&line.state==='due'&&<small>我会通过登记的联系方式与你核对，再手动转账。</small>}
+     {withdrawYear===line.year&&canWithdraw(line)&&<form onSubmit={unlock}>
+      <input type="hidden" name="year" value={line.year}/>
+      <p>申请提取 {line.year} 年全部回馈 {amount(line.amount)}。审核通过后，我会联系你核对并转账。</p>
+      <div className="inline">{password('withdraw-pin')}<button disabled={waiting} className="primary">确认提现</button></div>
+      <button type="button" className="text" disabled={waiting} onClick={()=>{chooseYear(undefined);setError('')}}>取消</button>
+     </form>}
+    </div>)}</div>
    {bill.year&&<details><summary>分配与转账记录</summary>
      {bill.history[0]?.base_amount!=null?<p>{bill.basis}{bill.audience==='invited'&&' · 荣誉权重 '+bill.portion}</p>:<p>{bill.basis} · 个人权重 / {bill.audience?'组内':'全员'}权重　{bill.portion}<br/>{bill.audience?groupNames[bill.audience]+'预算':'年度回馈池'}　{bill.budget}</p>}
-    {bill.history.map(line=><div key={line.year}><div className="between">{line.year} 年 · {line.amount?stateNames[line.state]:'无应付款'}<b>¥{(line.amount/100).toFixed(2)}</b></div>
+    {bill.history.map(line=><div key={line.year}><div className="between">{line.year} 年 · {payoutLabel(line)}<b>{amount(line.amount)}</b></div>
      {line.base_amount!=null&&<small>基础 ¥{(line.base_amount/100).toFixed(2)} · 荣誉 ¥{(line.honor_amount!/100).toFixed(2)} · 专享 ¥{(line.seat_amount!/100).toFixed(2)}</small>}</div>)}
    </details>}
    {bill.waiver&&<p>免折扣申请 · {({approved:'已通过',returned:'已退回',pending:'待审核'} as Record<string,string>)[bill.waiver.state]} {bill.waiver.comment}</p>}
    {bill.canApply&&<details><summary>申请本等级免折扣</summary><form id="apply" onSubmit={unlock}>
     <input name="reason" id="reason" required maxLength={400} placeholder="特殊贡献与凭证" aria-label="特殊贡献与凭证"/>
-    <div className="inline">{password}<button className="outline" disabled={waiting}>提交申请</button></div></form></details>}
+    <div className="inline">{password('confirm')}<button className="outline" disabled={waiting}>提交申请</button></div></form></details>}
   </section>}
   <Notice text={error}/>
   <button className="outline wide proof-action" onClick={openProofs}><FileText/>{profile.status==='left'?'查看贡献证明':'提交贡献证明'}</button>

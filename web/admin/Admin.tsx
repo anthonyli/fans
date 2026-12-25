@@ -9,7 +9,7 @@ import {Proposal} from './Proposal'
 import {Settlement} from './Settlement'
 import {Bookings} from './Bookings'
 
-const tabHashes=['','','','','#proposal','#bookings','#ledger']
+const tabHashes=['','','','#settlement','#proposal','#bookings','#ledger']
 
 export function Admin({initial}:{initial?:Data}){
  const [data,set]=useState(initial),[tab,setTab]=useState(()=>Math.max(0,tabHashes.indexOf(location.hash))),[selected,open]=useState('')
@@ -48,7 +48,7 @@ export function Admin({initial}:{initial?:Data}){
    return ()=>{clearTimeout(timer);window.removeEventListener('pageshow',show);window.removeEventListener('pagehide',hide);document.removeEventListener('visibilitychange',watch)}
  },[])
  const current=data?.members.find(m=>m.code===selected)
- const counts=[0,data?.proofs.filter(p=>p.state==='pending').length,data?.waivers.length,0]
+ const counts=[0,data?.proofs.filter(p=>p.state==='pending').length,data?.waivers.length,data?.withdrawals.length]
  const tabs=['成员与邀请','贡献审核','免折扣申请','年度结算','方案试算','咨询预约','公开账本']
  const icons=[BookOpen,UsersRound,Files,BadgePercent,Wallet,Calculator,CalendarDays,BookOpen]
  const page=tab===5&&!data?.coffeeEnabled?0:tab

@@ -112,7 +112,7 @@ async function api(req,env,path){
  }
  if(typeof code!=='string'||!/^\d{16}$/.test(code))return fail('请提供 16 位条码。');
  if(path==='/api/public')return ledger.publicCard(code);
- if(!['/api/statement','/api/apply','/api/proofs','/api/proof-history'].includes(path))return fail('未找到。',404);
+ if(!['/api/statement','/api/withdraw','/api/apply','/api/proofs','/api/proof-history'].includes(path))return fail('未找到。',404);
  if(!pinValid(pin))return fail('请输入六位查询密码。');
  // Reserve a try atomically before verification so concurrent requests share the limit.
  const now=Math.floor(Date.now()/1000);
@@ -126,6 +126,7 @@ async function api(req,env,path){
  await sql('UPDATE cards SET attempts=0,reset_at=0 WHERE creator_id=? AND code=?').bind(id,code).run();
  if(!['active','left'].includes(card.status))return fail('请等待创作者核验粉丝身份。',403);
  if(path==='/api/proofs'||path==='/api/proof-history')return ledger.proofs.member(code,path==='/api/proofs'?body:null);
+ if(path==='/api/withdraw')return ledger.withdraw(code,body.year);
  return ledger.privateCard(code,path==='/api/apply'?(body.reason??''):undefined);
 }
 export default {

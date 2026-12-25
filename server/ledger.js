@@ -10,6 +10,8 @@ const columns=`c.invite IS NOT NULL AS invited,c.number,c.code,c.status,c.initia
  COALESCE((SELECT sum(score) FROM points s WHERE s.creator_id=c.creator_id AND s.code=c.code),0) AS score,
  (SELECT json_group_array(json_object('tier',tier,'status',state)) FROM waivers w
  WHERE w.creator_id=c.creator_id AND w.code=c.code AND w.state!='returned') AS exemptions`;
+const latestWithdrawal=`LEFT JOIN withdrawals w ON w.id=(
+ SELECT id FROM withdrawals WHERE creator_id=p.creator_id AND year=p.year AND code=p.code ORDER BY id DESC LIMIT 1)`;
 function forScoring(m){
  return {invited:m.invited,counts:[0,0,0,0],extra:0,initial:m.initial,prior:m.score,
    follow:m.status==='active'?'active':'left',requests:JSON.parse(m.exemptions)};
@@ -37,6 +39,15 @@ export function createLedger(env){
    const {number,status,tier,title,contribution}=m;
    return reply({number,status,tier,title,contribution,...(issue?{code}:{})});
  }
+ async function withdraw(code,year){
+   if(!Number.isInteger(year)||year<2000||year>2199)return fail('请选择账单年度。');
+   const saved=await db.prepare(`INSERT INTO withdrawals(creator_id,year,code,request_id)
+     SELECT creator_id,year,code,? FROM payouts p JOIN cards c USING(creator_id,code)
+     WHERE creator_id=? AND code=? AND year=? AND amount>0 AND p.state='due' AND c.status IN ('active','left')
+     ON CONFLICT DO NOTHING RETURNING id`).bind(crypto.randomUUID(),id,code,year).first();
+   if(!saved)return fail('该账单已申请、正在转账或没有可提现金额，请重新查询。',409);
+   return privateCard(code);
+ }
  async function privateCard(code,reason){
    const m=await profile(code);
    if(!m||!['active','left'].includes(m.status))return fail('请等待创作者核验粉丝身份。',403);
@@ -48,12 +59,12 @@ export function createLedger(env){
      if(!saved)return fail('当前等级已有免折扣申请或已通过。',409);
    }
    const history=await rows(`SELECT p.year,p.amount,p.state,p.basis,p.units,p.sent_at,p.audience,p.base_amount,p.honor_amount,p.seat_amount,
-    b.seat_limit,
+    b.seat_limit,w.state AS withdrawal,w.comment AS withdrawal_comment,
     CASE WHEN b.reserve IS NOT NULL THEN b.pool
       WHEN p.audience='invited' THEN b.invite_pool WHEN p.audience='public' THEN b.pool-b.invite_pool ELSE b.pool END AS pool,
     CASE WHEN b.reserve IS NOT NULL THEN b.invite_units
       WHEN p.audience='invited' THEN b.invite_units WHEN p.audience='public' THEN b.units-b.invite_units ELSE b.units END AS total
-    FROM payouts p JOIN periods b USING(creator_id,year) WHERE p.creator_id=? AND p.code=? ORDER BY p.year DESC`,code);
+    FROM payouts p JOIN periods b USING(creator_id,year) ${latestWithdrawal} WHERE p.creator_id=? AND p.code=? ORDER BY p.year DESC`,code);
    const recent=history[0];
    const waiver=await sql('SELECT state,comment FROM waivers WHERE creator_id=? AND code=? AND tier=? ORDER BY rowid DESC LIMIT 1',code,m.tierId).first();
    return reply({year:recent?.year,amount:recent?money(BigInt(recent.amount)):'暂无结算',
@@ -117,7 +128,7 @@ export function createLedger(env){
    }
    if(action==='proof-images'||action==='review-proof')return proofs.admin(action,b);
    if(action==='list'){
-     const [members,capacity,invitations,proofList,waivers,years]=await Promise.all([
+     const [members,capacity,invitations,proofList,waivers,years,withdrawals]=await Promise.all([
        rows(`SELECT ${columns},c.issued,c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
          COALESCE(c.private_label,i.label,'') AS label,
          COALESCE(i.kind,CASE WHEN c.status='legacy' THEN 'legacy' ELSE 'public' END) AS kind
@@ -128,10 +139,13 @@ export function createLedger(env){
          AND c.invite=i.token WHERE i.creator_id=? AND c.code IS NULL ORDER BY i.rowid DESC`),
        proofs.list(),
        rows("SELECT request_id,code,tier,reason FROM waivers WHERE creator_id=? AND state='pending'"),
-       rows('SELECT year,pool,invite_pool,invite_bps,seat_limit,reserve FROM periods WHERE creator_id=? ORDER BY year DESC')
+       rows('SELECT year,pool,invite_pool,invite_bps,seat_limit,reserve FROM periods WHERE creator_id=? ORDER BY year DESC'),
+       rows(`SELECT w.request_id,w.code,w.year,w.state,w.created,p.amount FROM withdrawals w
+         JOIN payouts p USING(creator_id,year,code)
+         WHERE w.creator_id=? AND w.state!='returned' AND p.state='due' ORDER BY w.id`)
      ]);
      const profiles=settle(members.map(forScoring),weights,0n).profiles;
-     return reply({capacity,invitations,proofs:proofList,waivers,years,coffeeEnabled,
+     return reply({capacity,invitations,proofs:proofList,waivers,years,withdrawals,coffeeEnabled,
        members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,
          weight:profiles[i].units/10,weightBasis:m.status==='active'?profiles[i].origin:''}))});
    }
@@ -190,7 +204,8 @@ export function createLedger(env){
      return reply({token});
    }
    if(action==='preview'||action==='finalize')return period(b,action==='finalize');
-   if(action==='bills')return reply(await rows('SELECT * FROM payouts WHERE creator_id=? AND year=? ORDER BY amount DESC',b.year));
+   if(action==='bills')return reply(await rows(`SELECT p.*,w.state AS withdrawal,w.comment AS withdrawal_comment
+     FROM payouts p ${latestWithdrawal} WHERE p.creator_id=? AND p.year=? ORDER BY p.amount DESC`,b.year));
    if(action==='events')return reply(await rows('SELECT score,reason,created FROM points WHERE creator_id=? AND code=? ORDER BY rowid DESC',code));
    let saved;
    if(action==='member'){
@@ -217,13 +232,30 @@ export function createLedger(env){
      if(!text(b.comment,300)||!['approved','returned'].includes(b.state))return fail('请填写审批意见。');
      saved=await db.prepare(`UPDATE waivers SET state=?,comment=?,decided=CURRENT_TIMESTAMP
        WHERE creator_id=? AND request_id=? AND state='pending' RETURNING request_id`).bind(b.state,b.comment,id,b.request).first();
+   }else if(action==='review-withdrawal'){
+     const comment=text(b.comment,300);
+     if(!text(b.request,36)||!['approved','returned'].includes(b.state))return fail('请选择有效的提现申请和审核结果。');
+     if(b.state==='returned'&&!comment)return fail('请填写退回原因，最多 300 个字符。');
+     saved=await db.prepare(`UPDATE withdrawals SET state=?,comment=?,decided=CURRENT_TIMESTAMP
+       WHERE creator_id=? AND request_id=? AND state='pending' AND EXISTS(
+         SELECT 1 FROM payouts p WHERE p.creator_id=withdrawals.creator_id AND p.year=withdrawals.year
+           AND p.code=withdrawals.code AND p.state='due' AND p.amount>0) RETURNING id`)
+       .bind(b.state,b.state==='returned'?comment:null,id,b.request).first();
+   }else if(action==='complete-withdrawal'){
+     if(!text(b.request,36))return fail('请选择有效的提现申请。');
+     saved=await sql(`UPDATE payouts SET state='sent',sent_at=CURRENT_TIMESTAMP
+       WHERE creator_id=? AND state='due' AND amount>0 AND (year,code) IN (
+         SELECT year,code FROM withdrawals WHERE creator_id=? AND request_id=? AND state='approved'
+       ) RETURNING year`,id,b.request).first();
    }else if(action==='pay'){
      const previous={contacted:'due',sent:'contacted',confirmed:'sent'}[b.state];
      if(typeof previous!=='string')return fail('请按顺序登记转账状态。');
      saved=await db.prepare(`UPDATE payouts SET state=?,sent_at=CASE WHEN ?='sent' THEN CURRENT_TIMESTAMP ELSE sent_at END
-       WHERE creator_id=? AND code=? AND year=? AND state=? AND amount>0 RETURNING state`).bind(b.state,b.state,id,code,b.year,previous).first();
+       WHERE creator_id=? AND code=? AND year=? AND state=? AND amount>0
+         AND NOT EXISTS(SELECT 1 FROM withdrawals w WHERE w.creator_id=payouts.creator_id
+           AND w.year=payouts.year AND w.code=payouts.code) RETURNING state`).bind(b.state,b.state,id,code,b.year,previous).first();
    }else return fail('未找到操作。',404);
    return saved?reply({ok:true}):fail('记录不存在、状态已变化或操作已完成，请刷新。',409);
  }
- return {admin,revenue,publicCard,privateCard,proofs};
+ return {admin,revenue,publicCard,privateCard,withdraw,proofs};
 }

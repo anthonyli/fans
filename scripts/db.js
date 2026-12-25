@@ -10,7 +10,7 @@ const args=process.argv.slice(2);
 const remote=args.includes('--remote');
 const [action,file]=args.filter(a=>a!=='--remote');
 const config='wrangler.remote.json';
-const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','rejected_cards','revenue'];
+const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','rejected_cards','revenue','withdrawals'];
 const proofTables=['proofs','rejected_proofs'];
 const allTables=[...tables,...proofTables];
 const migrations=readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort();
@@ -74,6 +74,10 @@ function validate(data){
    if(test.prepare('PRAGMA foreign_key_check').get())throw Error('外键核对失败');
    if(test.prepare(`SELECT 1 FROM proofs p LEFT JOIN points e ON p.creator_id=e.creator_id AND e.event='proof:'||p.request_id
      WHERE p.state='approved' AND (e.code IS NOT p.code OR e.score IS NOT p.score)`).get())throw Error('审核记录与贡献分不一致');
+   if(test.prepare(`SELECT 1 FROM withdrawals w JOIN payouts p USING(creator_id,year,code)
+     WHERE p.amount<=0 OR (w.state='pending' AND p.state!='due')
+       OR (w.state='approved' AND (p.state NOT IN ('due','sent') OR (p.state='sent' AND p.sent_at IS NULL)))
+       OR (w.state='returned' AND coalesce(trim(w.comment),'')='')`).get())throw Error('提现记录与转账状态不一致');
    const mismatch=test.prepare(`SELECT p.year FROM periods p LEFT JOIN payouts b USING(creator_id,year)
      GROUP BY p.creator_id,p.year HAVING p.pool!=coalesce(sum(amount),0)+coalesce(p.reserve,0) OR p.units!=coalesce(sum(b.units),0)`).get();
    if(mismatch)throw Error('年度金额或权重核对失败 '+mismatch.year);
@@ -140,7 +144,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0015_revenue_dividend.sql'&&[4,5,6,7,8,9,10,11,12,13,14].includes(version)&&
+   if(migrations.at(-1)==='0016_withdrawals.sql'&&version>=4&&version<=15&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -160,7 +164,8 @@ function main(){
          issued:Number(['active','left','legacy'].includes(row.status)||row.identity_key!==null||established.has(row.code))}));
      }
      if(version<14)data.tables.revenue=[];
-     data.tables.revenue=data.tables.revenue.map(row=>({...row,dividend:1}));
+     if(version<15)data.tables.revenue=data.tables.revenue.map(row=>({...row,dividend:1}));
+     data.tables.withdrawals=[];
      data.schema=migrations;
    }
    const sql=validate(data);
