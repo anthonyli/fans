@@ -1,3 +1,4 @@
+import {shares} from '../shared/groups'
 import {useState} from 'react'
 import {modelPlan} from "./model-plan"
 import {yuan} from './model'
@@ -32,14 +33,15 @@ export function Proposal({limit}:{limit:number}){
     <table><thead><tr><th>成员</th><th>人数</th><th>人均约</th><th>合计</th></tr></thead>
      <tbody>{plan.groups.map(g=><tr key={g.label}><th>{g.label}</th><td>{g.count}</td><td>{g.count?yuan(g.amount/g.count):'—'}</td><td>{yuan(g.amount)}</td></tr>)}</tbody>
     </table>
-    <p className="reserve-line">预计进入备用奖池 <b>{yuan(plan.held)}</b></p><small>其中受邀专享结余 {yuan(plan.seatHeld)}，其他结余 {yuan(plan.held-plan.seatHeld)}。</small>
+    <p className="reserve-line">预计进入公共奖池 <b>{yuan(plan.held)}</b></p><small>其中固定入池 {yuan(plan.publicShare)}，受邀专享结余 {yuan(plan.seatHeld)}，其他结余及尾差 {yuan(plan.held-plan.seatHeld-plan.publicShare)}。</small>
     <small>人均包含所有适用的分红，四舍五入到分。实际荣誉分红会随境界和组内权重变化。</small>
    </div>:<p className="alert">请填写 0.01 至 100 亿之间的分红总额。</p>}
   </section>
   <div className="trial-key">
-   <div><h3>20%　基础</h3><p>每席一份。受邀和晋升后仍然保留，空席和取关的份额转入备用奖池。</p></div>
-   <div><h3>40%　荣誉</h3><p>网上粉丝手动升级或贡献晋升按七折。受邀成员在授予境界享全额，贡献晋升按七折。</p></div>
-   <div><h3>40%　专享</h3><p>按受邀上限 {limit} 席核算。只有符合资格的受邀人领取，其余留在备用奖池。</p></div>
+   <div><h3>{shares.base}%　基础</h3><p>每席一份。受邀和晋升后仍然保留，空席和取关的份额转入公共奖池。</p></div>
+   <div><h3>{shares.honor}%　荣誉</h3><p>网上粉丝手动升级或贡献晋升按七折。受邀成员在授予境界享全额，贡献晋升按七折。</p></div>
+   <div><h3>{shares.seat}%　专享</h3><p>按受邀上限 {limit} 席核算。只有符合资格的受邀人领取，其余留在公共奖池。</p></div>
+   <div><h3>{shares.public}%　公共奖池</h3><p>另加所有结余，分 8 周发放拼手气红包，每周抽 10 人。</p></div>
   </div>
  </>
 }

@@ -1,3 +1,4 @@
+import {closeDraws} from './draws.js';
 import {serveCoffee} from './coffee.js';
 import {createLedger,reply,fail,text} from './ledger.js';
 import {adminApi,serveSite} from './admin-auth.js';
@@ -28,6 +29,7 @@ async function api(req,env,path){
  const id=env.CREATOR_ID;
  const sql=q=>env.DB.prepare(q);
  if(!id||!env.PIN_PEPPER)return fail('本地服务未配置。',503);
+ if(path==='/api/draw'&&req.method==='GET')return createLedger(env).draws.overview();
  if(path==='/api/revenue'&&req.method==='GET'){
    return createLedger(env).revenue.publicList(Number(new URL(req.url).searchParams.get('page')??1));
  }
@@ -112,7 +114,8 @@ async function api(req,env,path){
  }
  if(typeof code!=='string'||!/^\d{16}$/.test(code))return fail('请提供 16 位条码。');
  if(path==='/api/public')return ledger.publicCard(code);
- if(!['/api/statement','/api/withdraw','/api/apply','/api/proofs','/api/proof-history'].includes(path))return fail('未找到。',404);
+ const prize=['/api/draw-join','/api/prize-withdraw','/api/prize-convert'].includes(path);
+ if(!prize&&!['/api/statement','/api/withdraw','/api/apply','/api/proofs','/api/proof-history'].includes(path))return fail('未找到。',404);
  if(!pinValid(pin))return fail('请输入六位查询密码。');
  // Reserve a try atomically before verification so concurrent requests share the limit.
  const now=Math.floor(Date.now()/1000);
@@ -126,10 +129,12 @@ async function api(req,env,path){
  await sql('UPDATE cards SET attempts=0,reset_at=0 WHERE creator_id=? AND code=?').bind(id,code).run();
  if(!['active','left'].includes(card.status))return fail('请等待创作者核验粉丝身份。',403);
  if(path==='/api/proofs'||path==='/api/proof-history')return ledger.proofs.member(code,path==='/api/proofs'?body:null);
+ if(prize)return ledger.draws.member(path.slice(5),code,body,ledger.privateCard);
  if(path==='/api/withdraw')return ledger.withdraw(code,body.year);
  return ledger.privateCard(code,path==='/api/apply'?(body.reason??''):undefined);
 }
 export default {
+ async scheduled(_event,env){await closeDraws(env)},
  async fetch(req,env){
    const url=new URL(req.url);
    if(!localHost(url.hostname)&&env.ALLOW_REMOTE!=='1')return fail('仅限本地。',403);

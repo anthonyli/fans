@@ -1,3 +1,4 @@
+import {drawActions} from './draws.js';
 import {revenueActions} from './revenue.js';
 import {sharedCoffee,coffeeAdmin} from './coffee.js';
 import '../shared/rewards.js';
@@ -22,6 +23,7 @@ export function createLedger(env){
  const sql=(q,...params)=>db.prepare(q).bind(id,...params);
  const rows=async(...args)=>(await sql(...args).all()).results;
  const revenue=revenueActions({env,sql,reply,fail,coffeeEnabled});
+ const draws=drawActions({env,sql,rows,reply,fail,text});
  const proofs=proofActions({id,db,sql,rows,reply,fail,text});
  const revision=async()=>(await sql('SELECT revision FROM creators WHERE id=?').first()).revision;
  async function profile(code){
@@ -67,7 +69,7 @@ export function createLedger(env){
     FROM payouts p JOIN periods b USING(creator_id,year) ${latestWithdrawal} WHERE p.creator_id=? AND p.code=? ORDER BY p.year DESC`,code);
    const recent=history[0];
    const waiver=await sql('SELECT state,comment FROM waivers WHERE creator_id=? AND code=? AND tier=? ORDER BY rowid DESC LIMIT 1',code,m.tierId).first();
-   return reply({year:recent?.year,amount:recent?money(BigInt(recent.amount)):'暂无结算',
+   return reply({wallet:await draws.wallet(code),tier:m.tier,contribution:m.contribution,year:recent?.year,amount:recent?money(BigInt(recent.amount)):'暂无结算',
      audience:recent?.audience,budget:recent?money(BigInt(recent.pool)):'—',basis:recent?.basis||'—',
      portion:recent?.total&&(recent.seat_limit==null||recent.audience==='invited')?fmt(recent.units/10)+' / '+fmt(recent.total/10):'—',history,
      waiver,canApply:m.status==='active'&&m.promoted&&(!waiver||waiver.state==='returned')});
@@ -88,14 +90,14 @@ export function createLedger(env){
    if(!members.length)return fail('还没有人领卡。请先在「成员与邀请」分享领卡地址并核验关注。');
    if(!members.some(m=>m.status==='active'))return fail('暂无已核验且仍在关注的成员。请先在「成员与邀请」核验关注。');
    const {seats}=await sql('SELECT seats FROM invitation_capacity WHERE creator_id=?').first();
-   const {profiles,parts,amounts,counts,paid,held,reserve,total:honorUnits}=settleGroups(eligible.map(forScoring),weights,pool,seats);
+   const {profiles,parts,amounts,counts,paid,held,reserve,publicShare,total:honorUnits}=settleGroups(eligible.map(forScoring),weights,pool,seats);
    const total=profiles.reduce((sum,p)=>sum+p.units,0);
    const summary=Object.keys(paid).map(key=>({key,count:counts[key],amount:Number(paid[key]),held:Number(held[key])}));
    const lines=eligible.map((m,i)=>({number:m.number,code:m.code,audience:profiles[i].audience,
      amount:Number(amounts[i]),units:profiles[i].units,basis:profiles[i].origin,
      base:Number(parts[i].base),honor:Number(parts[i].honor),seat:Number(parts[i].seat)}));
-   const snapshot=['reserve-v2',year,income,bps,seats,version].join('-');
-   if(!commit)return reply({snapshot,pool:Number(pool),seats,summary,reserve:Number(reserve),lines});
+   const snapshot=['reserve-v3',year,income,bps,seats,version].join('-');
+   if(!commit)return reply({snapshot,pool:Number(pool),seats,summary,publicShare:Number(publicShare),reserve:Number(reserve),lines});
    if(body.snapshot!==snapshot)return fail('名单、名额或规则已变化，请重新预览。',409);
    // One annual row is both the immutable snapshot and the unique reserve credit.
    const saves=[sql(`INSERT INTO periods(creator_id,year,income,bps,pool,units,invite_units,reserve,seat_limit,snapshot)
@@ -111,6 +113,8 @@ export function createLedger(env){
    return reply({year,pool:Number(pool),count:lines.length});
  }
  async function admin(action,b){
+   if(action==='schedule-draw')return draws.schedule(b);
+   if(action==='review-prize'||action==='complete-prize')return draws.review(action,b);
    if(action==='revenue'||action.startsWith('revenue-'))return revenue.admin(action,b);
    const {code}=b;
    if(action==='bookings'||action==='booking-update'){
@@ -128,7 +132,7 @@ export function createLedger(env){
    }
    if(action==='proof-images'||action==='review-proof')return proofs.admin(action,b);
    if(action==='list'){
-     const [members,capacity,invitations,proofList,waivers,years,withdrawals]=await Promise.all([
+     const [members,capacity,invitations,proofList,waivers,years,withdrawals,prizeRequests,draw]=await Promise.all([
        rows(`SELECT ${columns},c.issued,c.platform,c.fan,c.channel,c.contact,c.identity_key,c.joined_at,
          COALESCE(c.private_label,i.label,'') AS label,
          COALESCE(i.kind,CASE WHEN c.status='legacy' THEN 'legacy' ELSE 'public' END) AS kind
@@ -142,10 +146,13 @@ export function createLedger(env){
        rows('SELECT year,pool,invite_pool,invite_bps,seat_limit,reserve FROM periods WHERE creator_id=? ORDER BY year DESC'),
        rows(`SELECT w.request_id,w.code,w.year,w.state,w.created,p.amount FROM withdrawals w
          JOIN payouts p USING(creator_id,year,code)
-         WHERE w.creator_id=? AND w.state!='returned' AND p.state='due' ORDER BY w.id`)
+         WHERE w.creator_id=? AND w.state!='returned' AND p.state='due' ORDER BY w.id`),
+       rows(`SELECT request_id,code,state,created,amount,'prize' AS kind FROM prize_actions
+         WHERE creator_id=? AND state IN ('pending','approved') ORDER BY id`),
+       draws.panel()
      ]);
      const profiles=settle(members.map(forScoring),weights,0n).profiles;
-     return reply({capacity,invitations,proofs:proofList,waivers,years,withdrawals,coffeeEnabled,
+     return reply({capacity,invitations,proofs:proofList,waivers,years,withdrawals:[...withdrawals,...prizeRequests],draw,coffeeEnabled,
        members:members.map((m,i)=>({...m,audience:profiles[i].audience,tier:levels[profiles[i].tier].name,
          weight:profiles[i].units/10,weightBasis:m.status==='active'?profiles[i].origin:''}))});
    }
@@ -257,5 +264,5 @@ export function createLedger(env){
    }else return fail('未找到操作。',404);
    return saved?reply({ok:true}):fail('记录不存在、状态已变化或操作已完成，请刷新。',409);
  }
- return {admin,revenue,publicCard,privateCard,withdraw,proofs};
+ return {admin,revenue,publicCard,privateCard,withdraw,proofs,draws};
 }

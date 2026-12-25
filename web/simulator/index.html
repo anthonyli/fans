@@ -89,7 +89,7 @@ summary{font-size:14px;cursor:pointer}
 <main>
 <header><div class="brand"><span class="mark">1</span> ORIGIN</div><a href="http://127.0.0.1:8792/#income" style="color:inherit;font-size:14px">我的收益 →</a></header>
 <h1>致最早的 <em>1000</em> 人</h1>
-<p class="sub">基础 20% 按 1,000 席，荣誉 40% 按权重，专享 40% 按 30 席。空席结余进入备用奖池。</p>
+<p class="sub">基础 20% 按 1,000 席，荣誉 30% 按权重，专享 30% 按 30 席。另有 20% 和全部结余进入公共奖池。</p>
 <form id="settings" autocomplete="off">
 <div class="knobs">
 <label>本年可分配净收益（元）<input id="income" type="number" min="0" max="10000000000" step=".01" required value="1000000"></label>
@@ -115,7 +115,7 @@ summary{font-size:14px;cursor:pointer}
 <label>领卡来源（模拟）<select id="source"><option value="public">通用地址</option><option value="invited">专属邀请</option></select></label>
 <label>结算时的关注状态（模拟核验）
 <select id="follow"><option value="active">已核实，仍在关注</option><option value="left">已核实，已取关</option></select></label>
-<p>取关即放弃收益。当期权重归零，基础和专享空席的金额进入备用奖池。</p>
+<p>取关即放弃收益。当期权重归零，基础和专享空席的金额进入公共奖池。</p>
 <div class="fields">
 <label>初始授予等级<select id="initial"></select></label>
 <label>往年累计贡献分<input type="number" id="prior" min="0" max="999999999" required></label>
@@ -164,8 +164,8 @@ summary{font-size:14px;cursor:pointer}
 <h2>年度账单</h2>
 <div class="line"><span>个人荣誉权重占比</span><b id="share"></b></div>
 <div class="line"><span>全员合计发放</span><b id="paid"></b></div>
-<div class="line"><span>备用奖池</span><b id="unspent"></b></div>
-<div class="line"><span>发放后剩余净收益</span><b id="left"></b></div>
+<div class="line"><span>公共奖池</span><b id="unspent"></b></div>
+<div class="line"><span>扣除分红与奖池后的净收益</span><b id="left"></b></div>
 <div class="line total"><span id="duration"></span><b id="long"></b></div>
 <p>多年试算按当前净收益、比例和各组权重不变估算。</p>
 <p id="notice"></p>
@@ -173,7 +173,7 @@ summary{font-size:14px;cursor:pointer}
 <details open>
 <summary>按荣誉权重查看全员分配</summary>
 <div id="distribution"></div>
-<p>按权重占比分配到分，尾差优先补给余数最大的成员。空席结余进入备用奖池。</p>
+<p>按权重占比分配到分，尾差优先补给余数最大的成员。另有 20% 和全部结余进入公共奖池。</p>
 </details>
 </div>
 </section>
@@ -359,9 +359,9 @@ function render(){
  show('price',total?money((honorPool*10n+BigInt(Math.floor(total/2)))/BigInt(total)):'—');
  renderReview(current,profiles,honorPool,points,total,amount,selected,base+seat);
  show('share',total?(100*score/total).toLocaleString('zh-CN',{maximumFractionDigits:5})+'%':'—');
- show('paid',money(paid));show('unspent',money(pool-paid));show('left',money(income-paid));
+ show('paid',money(paid));show('unspent',money(pool-paid));show('left',money(income-pool));
  show('long',money(amount*BigInt(Number(el('years').value))));
- if(paid!==pool)show('notice','空席、无人可分预算和尾差已计入模拟备用奖池。');
+ if(paid!==pool)show('notice','固定 20%、空席、无人可分预算和尾差已计入模拟公共奖池。');
  distribution(points,amounts);
 }
 el('clear').onclick=()=>{for(const id of ['n0','n1','n2','n3','extra'])el(id).value='0';el('reason').value='';render()};

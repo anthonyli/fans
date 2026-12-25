@@ -1,0 +1,302 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync,readdirSync} from 'node:fs'
+import worker from '../server/worker.js'
+import {drawPackets} from '../server/draws.js'
+
+const starts=1800000000,week=604800
+async function setup(t){
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ for(const file of readdirSync('migrations').sort())db.exec(readFileSync('migrations/'+file,'utf8'))
+ db.exec("INSERT INTO creators(id) VALUES('other')")
+ let time=starts-60
+ db.function('unixepoch',()=>time)
+ const DB={prepare:q=>({bind:(...args)=>({
+   first:()=>db.prepare(q).get(...args),all:()=>({results:db.prepare(q).all(...args)}),run:()=>db.prepare(q).run(...args)
+ })}),batch:statements=>{
+   db.exec('BEGIN')
+   try{for(const s of statements)s.run();db.exec('COMMIT')}catch(e){db.exec('ROLLBACK');throw e}
+ }}
+ const env={CREATOR_ID:'personal',DB,ADMIN_TOKEN:'test',PIN_PEPPER:crypto.randomUUID()}
+ const post=(path,body={},admin=false,creator='personal')=>worker.fetch(new Request('http://localhost/api/'+path,{
+   method:'POST',headers:{'Content-Type':'application/json',...(admin?{Authorization:'Bearer test'}:{})},body:JSON.stringify(body)
+ }),{...env,CREATOR_ID:creator})
+ const admin=(path,body,creator)=>post('admin/'+path,body,true,creator)
+ const panel=async()=> (await (await admin('list')).json()).draw
+ const overview=async()=> (await worker.fetch(new Request('http://localhost/api/draw'),env)).json()
+ const pin='401582'
+ assert.equal((await post('cards',{number:1,platform:'demo',fan:'test01',channel:'email',contact:'demo@example.org',pin,agreed:true})).status,201)
+ const {code}=db.prepare('SELECT code FROM cards').get()
+ await admin('member',{code,status:'active',identity_key:'demo',initial:0,title:''})
+ const member=(action,body={})=>post(action,{code,pin,...body})
+ const wallet=async()=> (await (await member('statement')).json()).wallet
+ const budget={year:2026,income:9530,bps:10000}
+ const {snapshot,reserve}=await (await admin('preview',budget)).json()
+ assert.equal(reserve,9529)
+ assert.equal((await panel()).available,0)
+ assert.equal((await admin('finalize',{...budget,snapshot})).status,200)
+ const schedule=(extra={})=>admin('schedule-draw',{starts,available:reserve,...extra})
+ function more(n){
+   for(let i=2;i<=n;i++){
+     const code=String(i).padStart(16,'0')
+     db.prepare("INSERT INTO cards(creator_id,code,number,salt,verifier,status,issued) VALUES('personal',?,?,'s','v','active',1)").run(code,i)
+     db.prepare("INSERT INTO draw_entries(creator_id,starts,code,joined) VALUES('personal',?,?,?)").run(starts,code,starts)
+   }
+ }
+ return {db,code,post,member,admin,panel,overview,wallet,schedule,more,at:value=>{time=value},tick:()=>worker.scheduled({},env)}
+}
+
+test('拼手气始终发满十个正数红包，总额精确到分，手气最佳排第一',()=>{
+ for(const cents of [10,11,12,19,43,1191,1192,1000000000000]){
+   for(let i=0;i<50;i++){
+     const winners=drawPackets(cents,Array.from({length:1000},(_,n)=>String(n)))
+     assert.equal(new Set(winners.map(w=>w.code)).size,10)
+     assert.ok(winners.every(w=>Number.isInteger(w.amount)&&w.amount>0&&w.amount<=winners[0].amount))
+     assert.equal(winners.reduce((a,w)=>a+w.amount,0),cents)
+   }
+ }
+ assert.throws(()=>drawPackets(9,[]))
+ assert.equal(drawPackets(10,[]).length,0)
+})
+
+test('锁八周、单卡单次、截止时排除取关、定时和访问并发只开奖一次',async t=>{
+ const {db,code,post,member,admin,panel,overview,wallet,schedule,more,at,tick}=await setup(t)
+ assert.deepEqual(await overview(),{current:null,history:[]})
+ assert.equal((await post('admin/schedule-draw',{starts,available:9529})).status,403)
+ assert.equal((await admin('schedule-draw',{starts,available:9529},'other')).status,409)
+ assert.equal((await schedule({available:79})).status,400)
+ assert.equal((await schedule({available:9528})).status,409)
+ assert.equal((await schedule({starts:starts-60})).status,409)
+ assert.deepEqual((await Promise.all([schedule(),schedule()])).map(r=>r.status).sort(),[200,409])
+ const first=await panel()
+ assert.equal(first.available,0)
+ assert.equal(first.reserved,9529)
+ assert.deepEqual(first.rounds.reverse().map(r=>[r.week,r.starts,r.budget]),
+   Array.from({length:8},(_,i)=>[i+1,starts+i*week,i?1191:1192]))
+ const join=(extra={})=>member('draw-join',{starts,...extra})
+ assert.equal((await join()).status,409)
+ at(starts)
+ assert.equal((await join({pin:'000000'})).status,403)
+ db.exec("UPDATE cards SET status='left'")
+ assert.equal((await join()).status,409)
+ db.exec("UPDATE cards SET status='active'")
+ at(starts+599)
+ const attempts=await Promise.all([join(),join()])
+ assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409])
+ assert.deepEqual(await attempts.find(r=>r.ok).json(),{starts})
+ more(15)
+ db.exec("UPDATE cards SET status='left' WHERE number=15")
+ assert.equal((await overview()).current.joined,15)
+ await tick()
+ assert.equal((await wallet()).packets[0].drawn,null)
+ at(starts+600)
+ await Promise.all([tick(),overview(),tick()])
+ const prizes=()=>db.prepare('SELECT * FROM draw_entries WHERE amount>0 ORDER BY amount DESC').all()
+ const saved=prizes()
+ assert.equal(saved.length,10)
+ assert.equal(saved.reduce((s,w)=>s+w.amount,0),1192)
+ assert.equal(saved.filter(w=>w.best).length,1)
+ assert.equal(saved.find(w=>w.best).amount,saved[0].amount)
+ assert.equal(saved.some(w=>w.code.endsWith('0015')),false)
+ const publicResult=await overview()
+ assert.equal(publicResult.current.starts,starts+week)
+ assert.equal(publicResult.history[0].winners,10)
+ assert.ok(publicResult.history[0].best)
+ assert.doesNotMatch(JSON.stringify(publicResult),/code|pin|contact|amount|request|test01|verifier/)
+ assert.doesNotMatch(await (await post('public',{code})).text(),/balance|prize|wallet|amount/)
+ const report=(await panel()).rounds.at(-1)
+ assert.equal(report.eligible,14)
+ assert.equal(report.prizes.length,10)
+ assert.equal(report.prizes[0].best,1)
+ assert.equal(report.prizes[0].amount,saved[0].amount)
+ assert.equal((await panel()).reserved,8337)
+ assert.equal((await panel()).available,0)
+ at(starts+week+600)
+ assert.equal((await join({starts:starts+week})).status,409)
+ const second=await overview()
+ assert.deepEqual(second.history[0],{week:2,starts:starts+week,winners:0,best:null})
+ assert.equal((await panel()).available,1191)
+ assert.equal((await schedule({starts:starts+9*week,available:1191})).status,409)
+ at(starts+7*week+600)
+ await tick()
+ assert.deepEqual(prizes(),saved)
+ const {history}=await overview()
+ assert.equal(history.length,8)
+ assert.deepEqual(history[7],publicResult.history[0])
+ const closed=await panel()
+ assert.deepEqual([closed.available,closed.paid,closed.reserved],[8337,1192,0])
+ assert.equal((await schedule({starts:starts+7*week+3600,available:8337})).status,409)
+ assert.equal((await schedule({starts:starts+8*week,available:8337})).status,200)
+})
+
+test('未领回池，失败重试不重复发奖，余额可跨期累计，兑换和提现互斥',async t=>{
+ const {db,code,member,admin,panel,overview,wallet,schedule,at,tick}=await setup(t)
+ await schedule()
+ at(starts)
+ await member('draw-join',{starts})
+ at(starts+600)
+ db.exec("CREATE TRIGGER busy BEFORE UPDATE ON draw_entries BEGIN SELECT RAISE(ABORT,'busy'); END")
+ await assert.rejects(tick)
+ assert.equal(db.prepare('SELECT count(drawn) AS n FROM draw_rounds').get().n,0)
+ db.exec('DROP TRIGGER busy')
+ await overview()
+ const first=await wallet()
+ assert.ok(first.balance>=1&&first.balance<=1183)
+ assert.equal(first.packets[0].best,1)
+ assert.equal((await panel()).available,1192-first.balance)
+ // Known second packet to cover whole-yuan conversion with fractional change.
+ db.prepare('INSERT INTO draw_entries(creator_id,starts,code,joined,amount,best) VALUES(?,?,?,?,321,1)').run('personal',starts+week,code,starts+week)
+ at(starts+week+600)
+ db.prepare("UPDATE draw_rounds SET drawn=unixepoch(),eligible=1,draw_id='second' WHERE week=2").run()
+ const {balance,version}=await wallet()
+ assert.equal(balance,first.balance+321)
+ const convert=(amount=100)=>member('prize-convert',{version,amount})
+ const withdraw=(amount=balance)=>member('prize-withdraw',{version,amount})
+ assert.equal((await convert(99)).status,400)
+ assert.equal((await convert(10000001)).status,400)
+ assert.equal((await convert(10000)).status,409)
+ assert.equal((await withdraw(balance+1)).status,409)
+ db.exec("CREATE TRIGGER busy BEFORE INSERT ON points BEGIN SELECT RAISE(ABORT,'busy'); END")
+ assert.equal((await convert()).status,503)
+ assert.equal((await wallet()).balance,balance)
+ db.exec('DROP TRIGGER busy')
+ const results=await Promise.all([convert(),convert(),withdraw()])
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409,409])
+ const response=await results.find(r=>r.ok).json()
+ if(response.contribution===0){
+   const [{request_id}]=(await (await admin('list')).json()).withdrawals
+   await admin('review-prize',{request:request_id,state:'returned',comment:'重试'})
+   assert.equal((await member('prize-convert',{version:(await wallet()).version,amount:100})).status,200)
+ }else assert.equal(response.tier,'筑基')
+ assert.equal((await wallet()).balance,balance-100)
+ assert.equal(db.prepare('SELECT sum(score) AS n FROM points').get().n,1)
+ const apply=async()=>member('prize-withdraw',{amount:balance-100,version:(await wallet()).version})
+ const queue=async()=> (await (await admin('list')).json()).withdrawals
+ assert.equal((await apply()).status,200)
+ assert.equal((await wallet()).balance,0)
+ const [item]=await queue()
+ assert.deepEqual([item.kind,item.amount],['prize',balance-100])
+ const request=item.request_id
+ assert.equal((await admin('complete-prize',{request})).status,409)
+ assert.equal((await admin('review-prize',{request,state:'approved'},'other')).status,409)
+ assert.equal((await admin('review-prize',{request,state:'returned'})).status,400)
+ assert.equal((await admin('review-prize',{request,state:'returned',comment:'核实'})).status,200)
+ assert.equal((await wallet()).balance,balance-100)
+ assert.equal((await wallet()).actions[0].comment,'核实')
+ assert.equal((await apply()).status,200)
+ const retry=(await queue())[0].request_id
+ assert.notEqual(retry,request)
+ const approve=()=>admin('review-prize',{request:retry,state:'approved'})
+ assert.equal((await approve()).status,200)
+ assert.equal((await approve()).status,409)
+ const complete=()=>admin('complete-prize',{request:retry})
+ assert.deepEqual((await Promise.all([complete(),complete()])).map(r=>r.status).sort(),[200,409])
+ assert.deepEqual(await queue(),[])
+ const final=await wallet()
+ assert.equal(final.balance,0)
+ assert.ok(final.actions[0].sent_at)
+ assert.equal(final.actions[0].state,'sent')
+ assert.equal((await panel()).paid,balance)
+ assert.equal((await panel()).available,1192+1191-balance)
+ assert.equal(db.prepare('SELECT amount FROM payouts').get().amount,1)
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+})
+
+test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错误最佳和重复扣款',async t=>{
+ const {mkdtempSync,rmSync,writeFileSync}=await import('node:fs')
+ const {tmpdir}=await import('node:os')
+ const {spawnSync}=await import('node:child_process')
+ const {db,code,schedule,member,more,at,tick}=await setup(t)
+ db.exec("DELETE FROM creators WHERE id='other'")
+ const dir=mkdtempSync(tmpdir()+'/fans-draw-backup-')
+ t.after(()=>rmSync(dir,{recursive:true,force:true}))
+ const schema=readdirSync('migrations').sort()
+ const backup=()=>({schema,tables:Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('creators','admin_sessions')").all()
+   .map(({name})=>[name,db.prepare('SELECT * FROM '+name).all()]))})
+ function check(data,success){
+   const path=dir+'/backup.json'
+   writeFileSync(path,JSON.stringify(data))
+   const run=spawnSync(process.execPath,['scripts/db.js','check',path],{encoding:'utf8'})
+   assert.equal(run.status,success?0:1,run.stderr)
+   return run.stdout
+ }
+ await member('withdraw',{year:2026})
+ const old=backup()
+ old.schema=schema.slice(0,16)
+ for(const name of ['draw_rounds','draw_entries','prize_actions'])delete old.tables[name]
+ const annual=old.tables.periods[0]
+ const line=old.tables.payouts[0]
+ annual.snapshot=annual.snapshot.replace('reserve-v3','reserve-v2')
+ annual.invite_units=line.units
+ line.audience='invited'
+ line.honor_amount=Math.floor(annual.pool*0.4)
+ line.amount+=line.honor_amount
+ annual.reserve-=line.honor_amount
+ assert.match(check(old,true),/withdrawals=1/)
+ annual.snapshot=annual.snapshot.replace('reserve-v2','reserve-v3')
+ check(old,false)
+ await schedule()
+ at(starts)
+ await member('draw-join',{starts})
+ more(10)
+ at(starts+600)
+ await tick()
+ const current=backup()
+ check(current,true)
+ const badBudget=structuredClone(current)
+ badBudget.tables.draw_rounds[1].budget+=1
+ check(badBudget,false)
+ const wrong=structuredClone(current)
+ wrong.tables.draw_entries.forEach(e=>e.best=0)
+ check(wrong,false)
+ const overdraft=structuredClone(current)
+ overdraft.tables.prize_actions.push({id:1,creator_id:'personal',code,request_id:'bad',amount:1193,state:'pending',
+   created:'2026-01-01',decided:null,sent_at:null,comment:null})
+ check(overdraft,false)
+})
+
+test('整轮 8 周可供 1,000 人报名，每周 10 名且 80 个红包合计不超支',async t=>{
+ const {db,schedule,at,tick,panel,overview}=await setup(t)
+ assert.equal((await schedule()).status,200)
+ db.exec(`WITH RECURSIVE numbers(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM numbers WHERE i<1000)
+   INSERT INTO cards(creator_id,code,number,salt,verifier,status,issued)
+   SELECT 'personal',printf('%016d',i),i,'s','v','active',1 FROM numbers`)
+ for(let i=0;i<8;i++){
+   const when=starts+i*week
+   at(when)
+   db.prepare(`INSERT INTO draw_entries(creator_id,starts,code,joined)
+     SELECT creator_id,?,code,unixepoch() FROM cards WHERE creator_id='personal'`).run(when)
+   at(when+600)
+   await tick()
+   const {rounds,available,reserved,paid}=await panel()
+   assert.equal(available,0)
+   assert.equal(reserved,1191*(7-i))
+   assert.equal(paid+reserved,9529)
+   const r=rounds.find(r=>r.starts===when)
+   assert.deepEqual([r.joined,r.eligible,r.winners,r.paid],[1000,1000,10,i?1191:1192])
+   assert.equal(r.prizes.filter(p=>p.best).length,1)
+   assert.equal(new Set(r.prizes.map(p=>p.code)).size,10)
+ }
+ const result=await overview()
+ assert.equal(result.current,null)
+ assert.deepEqual(result.history.map(r=>r.week),[8,7,6,5,4,3,2,1])
+ assert.equal(db.prepare('SELECT count(*) AS n FROM draw_entries WHERE amount>0').get().n,80)
+ assert.equal(db.prepare('SELECT sum(balance) AS cents FROM prize_accounts').get().cents,9529)
+})
+
+test('最低八周预算每包一分，金额并列时只产生一位手气最佳',async t=>{
+ const {db,schedule,at,tick,more,member,panel}=await setup(t)
+ db.exec('UPDATE periods SET income=80,pool=80,reserve=80;UPDATE payouts SET amount=0,base_amount=0')
+ assert.equal((await schedule({available:80})).status,200)
+ at(starts)
+ await member('draw-join',{starts})
+ more(10)
+ at(starts+600)
+ await tick()
+ const {rounds,reserved,paid}=await panel()
+ assert.deepEqual([reserved,paid],[70,10])
+ assert.equal(rounds.at(-1).prizes.filter(p=>p.best).length,1)
+ assert.ok(rounds.at(-1).prizes.every(p=>p.amount===1))
+})

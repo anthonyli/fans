@@ -1,0 +1,55 @@
+.weekly-entry{min-height:44px;gap:9px;color:var(--gold);font-size:14px;letter-spacing:.04em}
+.weekly-entry svg:first-child{color:#f19a79}
+.weekly{background:radial-gradient(ellipse at 90% 0,#923d2663,transparent 76%),linear-gradient(125deg,#311a19,#211618);border:1px solid #e7ab703f;border-radius:14px;padding:18px 22px;margin:0 0 20px;color:#f2d7b6;font-size:14px;overflow-wrap:anywhere}
+.weekly-heading,.weekly-last,.weekly-last span,.draw-joined,.prize-controls{display:flex;align-items:center;gap:8px}
+.weekly-heading{font-size:16px;letter-spacing:.08em}
+.weekly-value{margin:12px 0;flex-wrap:wrap;gap:4px 12px}
+.weekly-value strong{color:#ffde9e;font:500 40px/1.2 var(--serif)}
+.weekly-value span,.draw-joined{color:#ffce8c}
+.weekly small{color:#d4b6a0;margin-top:6px}
+.weekly p,.prize-wallet p{font-size:14px;margin:12px 0}
+.weekly-last{justify-content:space-between;flex-wrap:wrap;margin-top:14px;border-top:1px solid var(--line);padding-top:12px;font-size:13px}
+.weekly-last svg{color:#ffcf86}
+.weekly summary{padding-bottom:0;font-size:13px}
+.draw-joined,.weekly form,.prize-controls,.prize-wallet form,.prize-wallet .inline{margin-top:14px}
+.prize-wallet{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:14px}
+.prize-wallet label{font-size:14px;color:var(--gold)}
+.prize-wallet input[type=number]{margin-top:6px}
+.prize-controls{flex-wrap:wrap}
+.prize-controls>*{flex:1;min-height:44px;white-space:nowrap}
+.prize-wallet .text{margin-top:0}
+.bill .prize-wallet>.between b{font-size:24px;color:var(--gold)}
+.weekly form input,.prize-wallet input{font-size:16px}
+@media(max-width:460px){
+ .weekly{padding:15px;font-size:13px}
+ .weekly-value strong{font-size:34px}
+ .weekly .inline .primary,.prize-controls>*{padding:10px 12px}
+ .weekly .inline input{padding-inline:10px}
+}
+
+.app.draw main{max-width:1020px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9%;padding:26px 0 56px}
+.draw .display{grid-area:1/1}
+.draw .copy{grid-area:1/2;padding:0}
+.draw .weekly{position:relative;isolation:isolate;overflow:hidden;margin:0;padding:0 clamp(22px,3vw,36px) 28px;border-radius:20px;background:linear-gradient(148deg,#822e21,#541a18 60%,#371613);box-shadow:0 28px 64px #0006,inset 0 0 0 5px #4a181327;color:#ffe4bd}
+.packet-seal{position:relative;display:grid;place-items:center;height:142px}
+.packet-seal:before{content:"";position:absolute;z-index:-1;bottom:50%;width:182%;height:280px;border-radius:0 0 50% 50%;border-bottom:1px solid #e1a65a;background:repeating-radial-gradient(circle at 50% 100%,transparent 0 7px,#ffdfac12 8px 9px),linear-gradient(105deg,#903221,#b9492c 57%,#893321);box-shadow:0 10px 18px #3004054a}
+.packet-seal span{display:grid;place-items:center;border-radius:50%;width:72px;height:72px;font:600 40px/1 var(--serif);color:#7a3015;border:1px solid #ffdd95;background:linear-gradient(128deg,#daa04d 0%,#ffe9b3 42%,#dda75e 85%);box-shadow:inset 0 0 0 4px #8f531647,inset 0 0 0 6px #fce3a7,0 6px 16px #3c090799}
+.draw .weekly-heading{font:500 25px/1.4 var(--serif)}
+.draw .weekly-heading svg{display:none}
+.draw .weekly-value strong{font-size:clamp(40px,4vw,58px)}
+.draw .weekly small,.draw .weekly p{color:#f3d6c3}
+.draw .weekly summary{margin-top:10px}
+.draw .weekly-last{color:#ffde9e}
+@media(max-width:820px){
+ .app.draw main{gap:0;justify-content:start;padding:10px 0 24px}
+ .draw .copy{padding:12px 0}
+ .draw .weekly{padding-bottom:18px}
+ .draw .back{margin-bottom:6px}
+ .packet-seal{height:94px}
+ .packet-seal span{width:56px;height:56px;font-size:30px}
+ .draw .weekly-heading{font-size:22px}
+ .draw .weekly-value{margin:5px 0}
+ .draw .weekly summary{margin-top:0}
+ .profile main:has(.weekly) .display{order:2}
+}
+.packet-log{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;font-size:13px;padding:8px 0;border-bottom:1px solid var(--line)}

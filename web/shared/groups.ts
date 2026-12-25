@@ -1,4 +1,4 @@
-declare const __SHARES__:{base:number,honor:number,seat:number}
+declare const __SHARES__:{base:number,honor:number,seat:number,public:number}
 export const shares=__SHARES__
 export type Audience='invited'|'public'
 // Preserve the labels on closed two-group bills.

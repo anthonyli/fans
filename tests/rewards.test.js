@@ -29,7 +29,7 @@ test('网上粉丝手动升级和贡献晋升同级同权，受邀授予全额�
  // Equal weights can differ by one cent when the last cents are allocated.
  const honors=r.parts.slice(1,4).map(p=>Number(p.honor))
  assert.ok(Math.min(...honors)>0&&Math.max(...honors)-Math.min(...honors)<=1)
- assert.deepEqual(r.parts.map(p=>p.seat),[0n,0n,0n,0n,400000n])
+ assert.deepEqual(r.parts.map(p=>p.seat),[0n,0n,0n,0n,300000n])
  assert.ok(r.parts.every(p=>p.base===6000n))
  assert.equal(sum(r.amounts)+r.reserve,pool)
 })
@@ -43,19 +43,19 @@ test('手动升级不叠加折扣，免折扣限本级，贡献更高时按更�
  assert.equal(r.amounts[4],0n)
 })
 
-test('30 个受邀名额只到 10 位，专享空席 8 万入池，全额对账',()=>{
+test('30 个受邀名额只到 10 位，专享空席 6 万与固定 6 万入池，全额对账',()=>{
  const members=[...Array.from({length:10},direct),...Array.from({length:990},()=>member())]
  const r=settleGroups(members,weights,pool,30)
- assert.deepEqual(r.paid,{base:6000000n,honor:12000000n,seat:4000000n})
- assert.deepEqual(r.held,{base:0n,honor:0n,seat:8000000n})
- assert.equal(r.reserve,8000000n)
- assert.equal(r.parts[0].seat,400000n)
+ assert.deepEqual(r.paid,{base:6000000n,honor:9000000n,seat:3000000n})
+ assert.deepEqual(r.held,{base:0n,honor:0n,seat:6000000n})
+ assert.equal(r.reserve,12000000n)
+ assert.equal(r.parts[0].seat,300000n)
  assert.equal(sum(r.amounts)+r.reserve,pool)
  members[0].follow='left'
  const next=settleGroups(members,weights,pool,30)
  assert.equal(next.amounts[0],0n)
- assert.equal(next.reserve,8406000n)
- assert.equal(next.parts[1].seat,400000n)
+ assert.equal(next.reserve,12306000n)
+ assert.equal(next.parts[1].seat,300000n)
 })
 
 test('晋升、免折扣、取关不增加基础份额；升上来没有专享',()=>{
@@ -66,27 +66,27 @@ test('晋升、免折扣、取关不增加基础份额；升上来没有专享',
    assert.ok(r.parts.slice(30).every(p=>p.seat===0n))
    assert.ok(r.amounts.slice(30,30+n).every(p=>p>6000n))
    assert.ok(r.amounts.slice(30+n).every(p=>p===6000n))
-   assert.equal(r.reserve,0n)
-   assert.equal(sum(r.amounts),pool)
+   assert.equal(r.reserve,6000000n)
+   assert.equal(sum(r.amounts)+r.reserve,pool)
    if(n){
      const approved=member(0,10,[{tier:2,status:'approved'}])
      members[30]=approved
      const after=settleGroups(members,weights,pool,30)
      assert.ok(after.parts[30].honor>r.parts[30].honor)
      assert.equal(after.parts[30].seat,0n)
-     assert.equal(sum(after.amounts),pool)
+     assert.equal(sum(after.amounts)+after.reserve,pool)
    }
  }
 })
 
-test('零名额、零荣誉权重、尾差、空席都进入备用奖池',()=>{
+test('零名额、零荣誉权重、尾差、空席都进入公共奖池',()=>{
  for(const amount of [0n,1n,4999n,30000001n,1000000000000n]){
    const r=settleGroups([member()],weights,amount,0)
    assert.equal(r.amounts[0],amount/5000n)
-   assert.equal(r.held.honor,amount*2n/5n)
+   assert.equal(r.held.honor,amount*3n/10n)
    assert.equal(r.reserve+sum(r.amounts),amount)
    const active=settleGroups([direct(),member(0,10),member()],weights,amount,31)
-   assert.equal(active.parts[0].seat,amount*2n/5n/31n)
+   assert.equal(active.parts[0].seat,amount*3n/10n/31n)
    assert.equal(active.reserve+sum(active.amounts),amount)
  }
  assert.throws(()=>settleGroups([direct()],weights,pool,0))
@@ -101,4 +101,14 @@ test('试算和年度结算使用同样的分配规则',async()=>{
   assert.equal(r.held,Number(bill.reserve))
   assert.equal(r.groups.reduce((s,g)=>s+g.amount,0),Number(sum(bill.amounts)))
  }
+})
+
+test('年度预览示例，53 张卡、33 位荣誉成员、27 个受邀席位，公共奖池 95.29 元',()=>{
+ const members=Array.from({length:53},(_,i)=>i<27?direct():member(0,i<33?1:0))
+ const r=settleGroups(members,weights,22632n,30)
+ assert.deepEqual(r.paid,{base:212n,honor:6789n,seat:6102n})
+ assert.deepEqual(r.held,{base:4314n,honor:0n,seat:687n})
+ assert.equal(r.publicShare,4526n)
+ assert.equal(r.reserve,9529n)
+ assert.equal(sum(r.amounts)+r.reserve,22632n)
 })

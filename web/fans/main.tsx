@@ -1,10 +1,12 @@
+import {WeeklyDraw,PrizeWallet} from './WeeklyDraw'
+import type {Wallet} from '../shared/draw'
 import {type PayoutStatus,canWithdraw,payoutLabel} from '../shared/payout'
 import {amount} from '../shared/Revenue'
 import {PublicLedger} from './PublicLedger'
 import {type Audience,groupNames,shares} from '../shared/groups'
 import {useState,useEffect,useRef,FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Coffee,ArrowRight,ArrowLeft,ChevronLeft,ChevronRight,Download,ScanLine,Camera,Image as Picture,FileText,Shuffle,LockKeyhole,Search,EyeOff,Check,ChevronDown,X,ShieldCheck} from 'lucide-react'
+import {Gift,Coffee,ArrowRight,ArrowLeft,ChevronLeft,ChevronRight,Download,ScanLine,Camera,Image as Picture,FileText,Shuffle,LockKeyhole,Search,EyeOff,Check,ChevronDown,X,ShieldCheck} from 'lucide-react'
 import '@fontsource/cormorant-garamond/latin-500.css'
 import '@fontsource/manrope/latin-500.css'
 import '@fontsource/manrope/latin-600.css'
@@ -49,7 +51,7 @@ function recent():Card|undefined{
 }
 type Account=Card&{title:string,tier:string,status:string,contribution:number}
 type Payout=PayoutStatus&{base_amount:number|null,honor_amount:number|null,seat_amount:number|null}
-type Bill={audience?:Audience|null,year?:number,amount:string,portion:string,basis:string,budget:string,history:Payout[],canApply:boolean,waiver?:{state:string,comment:string}}
+type Bill={wallet:Wallet,tier:string,contribution:number,audience?:Audience|null,year?:number,amount:string,portion:string,basis:string,budget:string,history:Payout[],canApply:boolean,waiver?:{state:string,comment:string}}
 async function api<T>(path:string,data?:object):Promise<T>{
  const result=await fetch('/api/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{signal:AbortSignal.timeout?.(10000)})
  const body=await result.json()
@@ -65,7 +67,7 @@ function Notice({text}:{text:string}){return text?<p role="alert" className="err
 const intro=<><h2>同行计划</h2>
  <p>感谢最早关注我的 1,000 位朋友。在首页点「领取身份卡」就能选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请链接或邀请码。</p>
  <h3>一人一号</h3><p>从 0001 到 1000 里任选一个空号。提交后暂留编号，请保存申请码。核验通过后到「我的收益」领取身份卡，未通过则释放编号。卡册只展示编号和境界。号码大小不会影响荣誉和回馈。</p>
- <h3>如何记录贡献</h3><p>打开「贡献证明」，识别你的身份卡，写下你做了什么，可附作品链接。创作者审核通过后计分。</p><h3>长期贡献与年度回馈</h3><p>保持关注并通过核验就能参与。基础分红占 {shares.base}%，荣誉分红占 {shares.honor}%，受邀专享占 {shares.seat}%。空席结余进入备用奖池。网上粉丝从筑基起参与荣誉分红，手动升级和贡献晋升都按同级七折计算荣誉权重，特殊贡献可申请免折扣。每年以实际结算为准，不承诺固定收益。取关即放弃收益。</p>
+ <h3>如何记录贡献</h3><p>打开「贡献证明」，识别你的身份卡，写下你做了什么，可附作品链接。创作者审核通过后计分。</p><h3>长期贡献与年度回馈</h3><p>保持关注并通过核验就能参与。基础分红占 {shares.base}%，荣誉分红占 {shares.honor}%，受邀专享占 {shares.seat}%。另有 {shares.public}% 和所有结余进入公共奖池，分 8 周抽取拼手气红包。网上粉丝从筑基起参与荣誉分红，手动升级和贡献晋升都按同级七折计算荣誉权重，特殊贡献可申请免折扣。每年以实际结算为准，不承诺固定收益。取关即放弃收益。</p>
  <h3>可以分享的身份卡</h3><p>条形码可查荣誉和贡献，在「我的收益」输入查询密码后可查看账单、申请提现。审核通过后我会单独联系你核对并转账，不会索要支付密码或验证码。</p></>
 
 function Pick({num,onSelect,next,tier,claim}:{num:number,onSelect:(n:number)=>void,next:()=>void,tier:string,claim:()=>void}){
@@ -136,10 +138,11 @@ function Register({number,finish,invite,tier}:{number:number,invite:string,tier:
  </form>
 }
 
-function AccountView({profile,openProofs}:{profile:Account,openProofs:()=>void}){
+function AccountView({profile,openProofs,update}:{profile:Account,openProofs:()=>void,update:(a:Account)=>void}){
+ const [joined,markJoined]=useState<number>()
  const [withdrawYear,chooseYear]=useState<number>(),[bill,setBill]=useState<Bill>(),[error,setError]=useState(''),[waiting,setWaiting]=useState(false)
- const version=useRef(0),unlockForm=useRef<HTMLFormElement>(null)
- function lock(){version.current++;unlockForm.current?.reset();chooseYear(undefined);setBill(undefined);setError('');setWaiting(false)}
+ const version=useRef(0),joinBox=useRef<HTMLDivElement>(null),unlockForm=useRef<HTMLFormElement>(null)
+ function lock(){version.current++;joinBox.current?.querySelector('form')?.reset();unlockForm.current?.reset();chooseYear(undefined);setBill(undefined);setError('');setWaiting(false)}
  useEffect(()=>{
   const hide=()=>{if(document.hidden)lock()}
   window.addEventListener('pagehide',lock);document.addEventListener('visibilitychange',hide)
@@ -154,21 +157,37 @@ function AccountView({profile,openProofs}:{profile:Account,openProofs:()=>void})
   input.value=''
   setWaiting(true);setError('')
   try{
-    const result=year?await api<Bill>('withdraw',{...credentials,year:Number(year)})
+    if(data.has('starts')){
+      const {starts}=await api<{starts:number}>('draw-join',{...credentials,starts:Number(data.get('starts'))})
+      if(version.current===rev)markJoined(starts)
+      return
+    }
+    const prize=data.get('prize')
+    const result=prize?await api<Bill>('prize-'+prize,{...credentials,version:Number(data.get('version')),
+        amount:prize==='convert'?Number(data.get('points'))*100:Number(data.get('balance'))})
+      :year?await api<Bill>('withdraw',{...credentials,year:Number(year)})
       :reason?await api<Bill>('apply',{...credentials,reason}):await api<Bill>('statement',credentials)
-    if(version.current===rev){setBill(result);chooseYear(undefined)}
+    if(version.current===rev){
+      setBill(result);chooseYear(undefined)
+      update({...profile,tier:result.tier,contribution:result.contribution})
+    }
   }catch(e){if(version.current===rev)setError(errorText(e))}
   finally{if(version.current===rev)setWaiting(false)}
  }
  const password=(id:string)=><input type="password" name="pin" id={id} placeholder="6 位查询密码" aria-label="查询密码" required pattern="[0-9]{6}" inputMode="numeric" maxLength={6} autoComplete="off"/>
+ const access={submit:unlock,waiting,password,active:profile.status==='active'}
  return <>
   <h2>身份卡 · {serial(profile.number)}</h2>
   <div className="facts"><div>当前境界<b>{profile.tier}</b></div><div>累计贡献<b>{profile.contribution} 分</b></div>{profile.title&&<div>特别称号<b>{profile.title}</b></div>}</div>
+  <div ref={joinBox}><WeeklyDraw api={api} access={access} wallet={bill?.wallet} joined={joined}/></div>
+  <Notice text={error}/>
   {!bill?<form ref={unlockForm} onSubmit={unlock} className="unlock">
    <div className="inline">{password('pin')}<button className="primary" id="reveal" disabled={waiting}><LockKeyhole/>查看金额</button></div>
    <small>连续输错 5 次，暂停查询 15 分钟。</small>
   </form>:<section className="bill">
-   <div className="between"><span>{bill.year?bill.year+' 年度回馈':'年度回馈'}</span><button type="button" id="lock" onClick={lock}><EyeOff/>隐藏金额</button></div>
+   <div className="between"><span>我的收益</span><button type="button" id="lock" onClick={lock}><EyeOff/>隐藏金额</button></div>
+   <PrizeWallet key={bill.wallet.version} wallet={bill.wallet} access={access}/>
+   <small>{bill.year?bill.year+' 年度回馈':'年度回馈'}</small>
    <strong id="estimate">{bill.amount}</strong>
    <div aria-live="polite">{bill.history.filter((line,i)=>i===0||line.state==='due'&&line.amount>0).map(line=>
     <div key={line.year} className="withdrawal">
@@ -195,7 +214,6 @@ function AccountView({profile,openProofs}:{profile:Account,openProofs:()=>void})
     <input name="reason" id="reason" required maxLength={400} placeholder="特殊贡献与凭证" aria-label="特殊贡献与凭证"/>
     <div className="inline">{password('confirm')}<button className="outline" disabled={waiting}>提交申请</button></div></form></details>}
   </section>}
-  <Notice text={error}/>
   <button className="outline wide proof-action" onClick={openProofs}><FileText/>{profile.status==='left'?'查看贡献证明':'提交贡献证明'}</button>
   <button className="text" onClick={()=>saveCard(profile)}><Download/>保存身份卡</button>
  </>
@@ -242,7 +260,7 @@ function ApplicationView({application,show,retry}:{application:Application,show:
  </>
 }
 
-function Lookup({show,upload,update}:{show:(p:Account)=>void,upload:boolean,update:(a:Application)=>void}){
+function Lookup({show,upload,update,draw}:{draw?:boolean,show:(p:Account)=>void,upload:boolean,update:(a:Application)=>void}){
  const [q,setQ]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const stored=recent(),receipt=lastReceipt()
  async function find(source:File|string){
@@ -257,7 +275,7 @@ function Lookup({show,upload,update}:{show:(p:Account)=>void,upload:boolean,upda
   }catch(e){setError(errorText(e))}finally{setBusy(false)}
  }
  return <>
-  <h2>{upload?'提交贡献证明':'我的身份卡'}</h2><p>{upload?'先识别你的身份卡，再填写贡献说明，可附作品链接。请准备好领卡时设置的查询密码。':'输入申请码查进度、领卡。已领卡可识别条码或输入查询码，查看金额还需查询密码。'}</p>
+  <h2>{draw?'凭卡参与':upload?'提交贡献证明':'我的身份卡'}</h2><p>{draw?'识别身份卡后，在开放时间内输入查询密码，点击「报名抽奖」。每人每周一次，先后顺序不影响中奖机会。':upload?'先识别你的身份卡，再填写贡献说明，可附作品链接。请准备好领卡时设置的查询密码。':'输入申请码查进度、领卡。已领卡可识别条码或输入查询码，查看金额还需查询密码。'}</p>
   {!upload&&receipt&&<button className="recent" disabled={busy} onClick={()=>find(receipt)}>最近申请 · 查询进度并领卡<ArrowRight/></button>}
   {stored&&<button id="recent" onClick={()=>find(stored.code)} className="recent" disabled={busy}>最近领取 · {serial(stored.number)}<ArrowRight/></button>}
   <form className="inline" onSubmit={e=>{e.preventDefault();find(q)}}><input id="queryCode" placeholder={upload?'16 位查询码':'20 位申请码或 16 位查询码'} aria-label={upload?'查询码':'申请码或查询码'} inputMode="numeric" value={q} onChange={e=>setQ(e.target.value)}/><button className="primary" disabled={busy}>{busy?'查询中':'查询'}<ArrowRight/></button></form>
@@ -266,8 +284,9 @@ function Lookup({show,upload,update}:{show:(p:Account)=>void,upload:boolean,upda
  </>
 }
 
-type View='ledger'|'wall'|'proof'|'welcome'|'pick'|'register'|'application'|'income'|'profile'
+type View='draw'|'ledger'|'wall'|'proof'|'welcome'|'pick'|'register'|'application'|'income'|'profile'
 function publicView():View{
+ if(location.hash==='#draw')return 'draw'
  if(location.hash==='#ledger')return 'ledger'
  if(location.hash==='#pick'&&!incoming)return 'pick'
  return location.hash==='#numbers'?'wall':location.hash==='#proof'?'proof':location.hash==='#income'?'income':'welcome'
@@ -351,7 +370,7 @@ function App(){
   </header>
   {ledger?<PublicLedger api={api} back={()=>move('welcome')}/>:wall?<CardWall api={api} back={()=>move('welcome')}/>:<main>
    <div className="display">
-    {view!=='application'&&<Showcase index={home?sample:indexFor(proof?.tier||(view==='pick'||view==='register'?tier:''))} number={proof?.number||(view==='pick'||view==='register'?number:1)} code={proof?.code}/>}
+    {view==='draw'?<WeeklyDraw api={api}/>:view!=='application'&&<Showcase index={home?sample:indexFor(proof?.tier||(view==='pick'||view==='register'?tier:''))} number={proof?.number||(view==='pick'||view==='register'?number:1)} code={proof?.code}/>}
    </div>
    <div className="copy">
     {!home&&<button className="back" onClick={back}><ArrowLeft/>{view==='register'?'重新选号':view==='profile'?'切换身份卡':'返回'}</button>}
@@ -365,6 +384,7 @@ function App(){
       {coffeeUrl&&<a href={coffeeUrl} className="coffee" target="_blank" rel="noopener noreferrer"><Coffee aria-hidden="true"/>约桑木喝咖啡</a>}
      </div>
      <div className="invitation">{invite||incoming?'已带入专属邀请，验证后即可选号。':<>有专属邀请？<button onClick={askCode}>输入专属邀请码</button></>}</div>
+     <a className="weekly-entry" href="#draw"><Gift/>每周红包 · 拼手气<ArrowRight/></a>
     </>}
     {view==='pick'&&<Pick tier={tier} claim={askCode} num={number} onSelect={select} next={()=>move('register')}/>}
     {view==='register'&&<Register invite={invite} tier={tier} number={number} finish={receipt=>{
@@ -373,8 +393,8 @@ function App(){
       check({receipt,status:'pending'})
     }}/>}
     {view==='application'&&application&&<ApplicationView application={application} show={show} retry={()=>move('pick')}/>}
-    {(view==='income'||view==='proof')&&<Lookup show={show} upload={view==='proof'} update={check}/>}
-    {view==='profile'&&profile&&<AccountView profile={profile} openProofs={openProofs}/>}
+    {(view==='draw'||view==='income'||view==='proof')&&<Lookup draw={view==='draw'} show={show} upload={view==='proof'} update={check}/>}
+    {view==='profile'&&profile&&<AccountView profile={profile} update={setProfile} openProofs={openProofs}/>}
     </div>
    </div>
   </main>}
@@ -393,7 +413,7 @@ function App(){
    </form>
    <button className="text" disabled={checking} onClick={()=>{claimDialog.current?.close();move('income')}}>查询申请或查看身份卡<ArrowRight/></button>
   </dialog>
-  <dialog ref={info}><button aria-label="关闭" className="close" onClick={()=>info.current?.close()}><X/></button>{privacy?<><h2>领取与隐私</h2><p>首页点「领取身份卡」即可选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请码或专属链接。提交后请保存申请码，到「我的收益」查询审核进度。拒绝后释放编号，创作者保留拒绝记录。每人限领一张。平台账号和联系方式各限登记一次，创作者核验后会登记仅后台可见的身份标识。</p><h3>访问首页时</h3><p>正式站首页使用百度统计了解访问情况。通过专属邀请链接进入时不加载统计脚本。</p><h3>提交贡献证明时</h3><p>贡献说明仅供本人和创作者查看，请勿填写无关个人信息。提交后可凭查询密码查看审核进度。</p><h3>分享身份卡时</h3><p>别人可以查看你的编号、称号和贡献分。你的联系方式、社交账号和查询密码不会出现在卡片上。</p><h3>查看收益时</h3><p>到「我的收益」里识别保存的卡片，或手动输入条码下的数字，再输入查询密码。金额会在一分钟后隐藏。</p></>:intro}<button className="outline wide" onClick={()=>info.current?.close()}><Check/>我知道了</button></dialog>
+  <dialog ref={info}><button aria-label="关闭" className="close" onClick={()=>info.current?.close()}><X/></button>{privacy?<><h2>领取与隐私</h2><p>首页点「领取身份卡」即可选号，网上粉丝统一从凝气开始。收到专属邀请的朋友请先使用邀请码或专属链接。提交后请保存申请码，到「我的收益」查询审核进度。拒绝后释放编号，创作者保留拒绝记录。每人限领一张。平台账号和联系方式各限登记一次，创作者核验后会登记仅后台可见的身份标识。</p><h3>访问首页时</h3><p>正式站首页使用百度统计了解访问情况。通过专属邀请链接进入时不加载统计脚本。</p><h3>提交贡献证明时</h3><p>贡献说明仅供本人和创作者查看，请勿填写无关个人信息。提交后可凭查询密码查看审核进度。</p><h3>分享身份卡时</h3><p>别人可以查看你的编号、称号和贡献分。你的联系方式、社交账号和查询密码不会出现在卡片上。</p><h3>查看收益时</h3><p>到「我的收益」里识别保存的卡片，或手动输入条码下的数字，再输入查询密码。金额会在一分钟后隐藏。参加每周红包时，手气最佳的身份卡编号将公开，个人红包金额只对本人和创作者可见。</p></>:intro}<button className="outline wide" onClick={()=>info.current?.close()}><Check/>我知道了</button></dialog>
  </div>
 }
 createRoot(document.getElementById('root')!).render(<App/>)

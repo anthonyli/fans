@@ -1,3 +1,4 @@
+import {DrawPanel,weeklyRange} from './DrawPanel'
 import {Withdrawals} from './Withdrawals'
 import {payoutLabel,type PayoutStatus} from '../shared/payout'
 import {useState,useEffect} from 'react'
@@ -7,7 +8,7 @@ import {Data,Reload,call,yuan,num} from './model'
 import {Empty,useAction} from './Shared'
 import {type Audience,groupNames,shares} from '../shared/groups'
 const poolLabels={base:'基础',honor:'荣誉',seat:'受邀专享'}
-type Plan={summary:Array<{key:keyof typeof shares,count:number,amount:number,held:number}>,seats:number,reserve:number,
+type Plan={summary:Array<{key:keyof typeof poolLabels,count:number,amount:number,held:number}>,seats:number,reserve:number,publicShare:number,
  year:number,income:number,fromLedger:boolean,bps:number,snapshot:string,pool:number,
  lines:Array<{number:number,basis:string,base:number,honor:number,seat:number,amount:number}>}
 const names={due:'待联系',contacted:'已联系',sent:'已转账',confirmed:'已确认'}
@@ -39,21 +40,15 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
    return ()=>{stale=true}
  },[year,data])
  function finalize(){
-  if(!plan||!confirm('确认锁定 '+plan.year+' 年账单？应发 '+yuan(plan.pool-plan.reserve)+'，备用奖池新增 '+yuan(plan.reserve)+'。确认后金额不可更改，不会自动转账。'))return
+  if(!plan||!confirm('确认锁定 '+plan.year+' 年账单？应发 '+yuan(plan.pool-plan.reserve)+'，公共奖池新增 '+yuan(plan.reserve)+'。确认后金额不可更改，不会自动转账。'))return
   const {year,snapshot,bps,income,fromLedger}=plan
   set(undefined)
   run(async()=>{await call('finalize',{year,snapshot,bps,income,fromLedger});await reload();pick(year)},'年度账单已锁定')
  }
  return <>
-  <div className="title"><h1>年度结算</h1><p>基础 20% 按 1,000 席，荣誉 40% 按权重，专享 40% 按 {data.capacity.seats} 个受邀名额。结余留作备用。</p></div>
+  <div className="title"><h1>年度结算</h1><p>基础 {shares.base}% 按 1,000 席，荣誉 {shares.honor}% 按权重，专享 {shares.seat}% 按 {data.capacity.seats} 个受邀名额。其余 {shares.public}% 和全部结余进入公共奖池。</p></div>
   <Withdrawals data={data} open={open} reload={reload}/>
-  <section className="ledger budget">
-   <div className="bar"><h2>备用奖池</h2><strong className="gold-sum">{yuan(data.years.reduce((sum,y)=>sum+(y.reserve??0),0))}</strong></div>
-   <p>只累计已确认账单中的结余。预览不会入池，也不会自动发放。</p>
-   {data.years.some(y=>y.reserve!==null)&&<details><summary>历年入池记录</summary>
-    {data.years.filter(y=>y.reserve!==null).map(y=><div className="line" key={y.year}><span>{y.year} 年 · 受邀上限 {y.seat_limit} 席</span><b>+ {yuan(y.reserve!)}</b></div>)}
-   </details>}
-  </section>
+  <DrawPanel data={data} open={open} reload={reload}/>
   <section className="ledger budget"><h2>新建年度账单</h2>
    <form onInput={()=>set(undefined)} onSubmit={e=>{
     e.preventDefault()
@@ -82,8 +77,13 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
      <small>{poolLabels[g.key]} · {shares[g.key]}%　{g.count} {g.key==='base'?'/ 1,000 席':g.key==='seat'?'/ '+plan.seats+' 席':'人'}</small>
      <b>{yuan(g.amount)}</b>
      <small>结余入池 {yuan(g.held)}</small>
-    </section>)}</div>
-    <div className="reserve-line"><span>本年应发 {yuan(plan.pool-plan.reserve)}</span><b>预计入池（含尾差） {yuan(plan.reserve)}</b></div>
+    </section>)}<section>
+     <small>公共奖池 · {shares.public}%</small>
+     <b>{yuan(plan.publicShare)}</b>
+     <small>另加结余及尾差 {yuan(plan.reserve-plan.publicShare)}</small>
+    </section></div>
+    <div className="reserve-line"><span>本年应发 {yuan(plan.pool-plan.reserve)}</span><b>预计入池合计 {yuan(plan.reserve)}</b></div>
+    <p>仅按本年入池金额分 8 周，每周{plan.reserve>=80?'约 '+weeklyRange(plan.reserve):'预算不足 ¥0.10'}。确认账单后可在公共奖池排期。</p>
     <div className="scroll distribution-lines">{plan.lines.map(l=><div className="line" key={l.number}>
       <strong>{num(l.number)}<small>{l.basis}</small></strong><span>基础 {yuan(l.base)}</span><span>荣誉 {yuan(l.honor)}</span>
       <span>专享 {yuan(l.seat)}</span><b>{yuan(l.amount)}</b>

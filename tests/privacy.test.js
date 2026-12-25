@@ -93,8 +93,8 @@ test('public cards, private amounts and independent creators',async t=>{
  const budget={year:2026,income:100000000,bps:3000};
  const preview=async()=> (await admin('preview',budget)).json();
  const missing=await preview();
- assert.equal(missing.reserve,17594000);
- assert.equal(missing.lines[0].amount,12406000);
+ assert.equal(missing.reserve,20694000);
+ assert.equal(missing.lines[0].amount,9306000);
  assert.equal(db.prepare('SELECT count(*) AS n FROM periods').get().n,0);
  await admin('limit',{seats:31});
  assert.equal((await admin('finalize',{...budget,snapshot:missing.snapshot})).status,409);
@@ -119,8 +119,8 @@ test('public cards, private amounts and independent creators',async t=>{
    assert.equal(result.status,200);
    assert.doesNotMatch(await result.text(),/新粉丝备注|label/);
  }
- assert.deepEqual(old.summary.map(g=>[g.key,g.amount]),[['base',12000],['honor',12000000],['seat',400000]]);
- assert.equal(old.reserve,17588000);
+ assert.deepEqual(old.summary.map(g=>[g.key,g.amount]),[['base',12000],['honor',9000000],['seat',300000]]);
+ assert.equal(old.reserve,20688000);
  assert.equal(old.lines[0].units,350);
  assert.equal((await post('apply',{...query,reason:'test'})).status,200);
  const request=(await (await admin('list')).json()).waivers[0].request_id;
@@ -133,13 +133,13 @@ test('public cards, private amounts and independent creators',async t=>{
  assert.equal((await admin('finalize',close)).status,409);
  await admin('member',{...member,status:'left'});
  const noInvite=await (await admin('preview',{...budget,year:2027})).json();
- assert.equal(db.prepare('SELECT sum(reserve) AS n FROM periods').get().n,17588000);
+ assert.equal(db.prepare('SELECT sum(reserve) AS n FROM periods').get().n,20688000);
  assert.equal(noInvite.reserve,29994000);
  assert.deepEqual(noInvite.lines.map(l=>l.amount),[0,6000]);
  const result=await post('statement',query);
  assert.equal(result.status,200);
  const statement=await result.json();
- assert.deepEqual([statement.amount,statement.budget,statement.portion,statement.audience],['¥124,060','¥300,000','50 / 50','invited']);
+ assert.deepEqual([statement.amount,statement.budget,statement.portion,statement.audience],['¥93,060','¥300,000','50 / 50','invited']);
  const fanStatement=await (await post('statement',{code:fan.code,pin:query.pin})).json();
  assert.deepEqual([fanStatement.amount,fanStatement.portion,fanStatement.audience],['¥60','—','public']);
  // An admin grant changes future honor participation, never a closed year's bill.
@@ -148,9 +148,9 @@ test('public cards, private amounts and independent creators',async t=>{
  const upgraded=await notes();
  assert.deepEqual([upgraded.kind,upgraded.tier,upgraded.score,upgraded.weight,upgraded.invited],['public','结丹',0,7,0]);
  const next=await (await admin('preview',{...budget,year:2027})).json();
- assert.deepEqual([next.lines[1].units,next.lines[1].honor,next.lines[1].seat],[70,12000000,0]);
+ assert.deepEqual([next.lines[1].units,next.lines[1].honor,next.lines[1].seat],[70,9000000,0]);
  assert.equal(next.lines[1].basis,upgraded.weightBasis);
- assert.equal((await admin('finalize',{...budget,year:2027,snapshot:next.snapshot.replace('reserve-v2','reserve-v1')})).status,409);
+ assert.equal((await admin('finalize',{...budget,year:2027,snapshot:next.snapshot.replace('reserve-v3','reserve-v2')})).status,409);
  const prior=await (await post('statement',{code:fan.code,pin:query.pin})).json();
  assert.equal(prior.canApply,true);
  assert.deepEqual(prior.history,fanStatement.history);
@@ -161,7 +161,7 @@ test('public cards, private amounts and independent creators',async t=>{
  const full={year:2028,income:100000005,bps:3000};
  const split=await (await admin('preview',full)).json();
  assert.equal(split.lines.length,1000);
- assert.equal(split.reserve,11606001);
+ assert.equal(split.reserve,14706001);
  assert.equal(split.lines.at(-1).amount,0);
  assert.equal((await admin('finalize',{...full,snapshot:split.snapshot})).status,200);
  assert.equal(db.prepare('SELECT sum(amount) as paid FROM payouts WHERE year=2028').get().paid+split.reserve,30000001);
@@ -371,9 +371,9 @@ test('shared claims start as 凝气, special grants come only from the creator',
  const after=await preview();
  assert.deepEqual(after.lines.map(l=>[l.audience,l.units]),[['invited',70],['public',10],['invited',100],['invited',500]]);
  assert.equal(after.lines[1].amount,6000);
- assert.equal(after.lines[0].honor+after.lines[2].honor+after.lines[3].honor,12000000);
+ assert.equal(after.lines[0].honor+after.lines[2].honor+after.lines[3].honor,9000000);
  assert.equal(after.lines[0].seat,0);
- assert.equal(after.lines[2].seat,400000);
+ assert.equal(after.lines[2].seat,300000);
  assert.equal(after.reserve,before.reserve);
  assert.equal((await member(1)).kind,'public');
  assert.equal((await member(1)).audience,'invited');
@@ -385,7 +385,7 @@ test('shared claims start as 凝气, special grants come only from the creator',
  }
  const adjusted=await preview();
  assert.deepEqual(adjusted.lines.map(l=>l.units),[70,70,100,100]);
- assert.deepEqual(adjusted.lines.map(l=>l.seat),[0,0,400000,400000]);
+ assert.deepEqual(adjusted.lines.map(l=>l.seat),[0,0,300000,300000]);
  assert.equal(adjusted.lines[1].basis,'手动升级 · 七折');
  // Both a public fan and an invited member have been granted 结丹. Points accumulate
  // independently. Reaching the same tier must not change the rate or grant source.
@@ -401,7 +401,7 @@ test('shared claims start as 凝气, special grants come only from the creator',
      assert.deepEqual([card.contribution,card.tier],[total,tier]);
      assert.equal((await wall()).find(c=>c.number===number).tier,tier);
      const line=(await preview()).lines.find(l=>l.number===number);
-     assert.deepEqual([line.units,line.seat],[weight*10,number===3?400000:0]);
+     assert.deepEqual([line.units,line.seat],[weight*10,number===3?300000:0]);
    }
  }
  assert.equal((await post('admin/finalize',{...budget,snapshot:before.snapshot})).status,409);

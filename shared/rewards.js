@@ -47,7 +47,7 @@ function allocate(pool,points,total){
  return amounts;
 }
 const promotionTenths=7;
-const shares={base:20,honor:40,seat:40};
+const shares={base:20,honor:30,seat:30,public:20};
 const levels=[
  {name:'凝气',min:0,weight:1},
  {name:'筑基',min:1,weight:5},
@@ -111,7 +111,7 @@ function distribute(pool,seats,entries){
  if(counts.seat>seats)throw RangeError('受邀人数超过上限');
  const held=Object.fromEntries(Object.keys(paid).map(key=>[key,budget[key]-paid[key]]));
  const reserve=pool-paid.base-paid.honor-paid.seat;
- return {parts,counts,paid,held,reserve,total,honorPool,scores,amounts:parts.map(({base,honor,seat})=>base+honor+seat)};
+ return {parts,counts,paid,held,reserve,publicShare:budget.public,total,honorPool,scores,amounts:parts.map(({base,honor,seat})=>base+honor+seat)};
 }
 function settleGroups(members,values,pool,seats=30){
  const profiles=members.map(m=>profile(m,values));

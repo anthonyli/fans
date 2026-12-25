@@ -43,7 +43,7 @@ function Invitations({panel,data,reload,close}:{panel:Panel,data:Data,reload:Rel
  const {seats,issued:used,ordinary}=data.capacity
  const available=Math.max(0,Math.min(seats,1000-ordinary)-used)
  if(panel==='limit')return <Sheet title="受邀名额设置" close={close}>
-   <p>特别贡献者和认证同事共用受邀名额。网上粉丝晋升不占名额。上限也决定每席的专享分红，空席金额留在备用奖池。</p>
+   <p>特别贡献者和认证同事共用受邀名额。网上粉丝晋升不占名额。上限也决定每席的专享分红，空席金额留在公共奖池。</p>
    <dl><dt>已登记</dt><dd>{used-data.invitations.length} 人</dd><dt>已发出待领取</dt><dd>{data.invitations.length} 人</dd><dt>还能邀请</dt><dd>{available} 人</dd></dl>
    <form onSubmit={e=>{
      e.preventDefault()

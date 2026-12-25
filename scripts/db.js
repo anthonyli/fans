@@ -10,7 +10,8 @@ const args=process.argv.slice(2);
 const remote=args.includes('--remote');
 const [action,file]=args.filter(a=>a!=='--remote');
 const config='wrangler.remote.json';
-const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','rejected_cards','revenue','withdrawals'];
+const drawTables=['draw_rounds','draw_entries','prize_actions'];
+const tables=['invite_limits','invitations','cards','points','waivers','periods','payouts','bookings','rejected_cards','revenue','withdrawals',...drawTables];
 const proofTables=['proofs','rejected_proofs'];
 const allTables=[...tables,...proofTables];
 const migrations=readdirSync('migrations').filter(f=>f.endsWith('.sql')).sort();
@@ -99,11 +100,34 @@ function validate(data){
      OR sum(b.amount IS NOT b.base_amount+b.honor_amount+b.seat_amount)>0
      OR sum(b.base_amount IS NOT CASE WHEN b.units>0 THEN p.pool/5000 ELSE 0 END)>0
      OR sum(b.seat_amount IS NOT CASE WHEN c.invite IS NOT NULL AND b.units>0
-       THEN p.pool*2/5/p.seat_limit ELSE 0 END)>0
+       THEN p.pool*(CASE WHEN p.snapshot LIKE 'reserve-v3-%' THEN 30 ELSE 40 END)/100/p.seat_limit ELSE 0 END)>0
      OR sum(CASE WHEN b.audience='invited' THEN b.units ELSE 0 END) IS NOT p.invite_units
-     OR sum(b.honor_amount) IS NOT CASE WHEN p.invite_units>0 THEN p.pool*2/5 ELSE 0 END
+     OR sum(b.honor_amount) IS NOT CASE WHEN p.invite_units>0 THEN p.pool*(CASE WHEN p.snapshot LIKE 'reserve-v3-%' THEN 30 ELSE 40 END)/100 ELSE 0 END
      OR sum(CASE WHEN b.audience='public' OR b.units=0 THEN b.honor_amount ELSE 0 END)>0`).get();
-   if(badReserve)throw Error('备用奖池与个人分红明细核对失败 '+badReserve.year);
+   if(badReserve)throw Error('公共奖池与个人分红明细核对失败 '+badReserve.year);
+   if(test.prepare('SELECT 1 FROM draw_pool WHERE paid+reserved>credited').get())throw Error('公共奖池超支');
+   const rounds=test.prepare('SELECT * FROM draw_summary ORDER BY starts').all();
+   for(let i=0;i<rounds.length;i+=8){
+     const series=rounds.slice(i,i+8);
+     const total=series.reduce((n,r)=>n+r.budget,0);
+     if(series.length!==8||series.some((r,j)=>r.week!==j+1||r.starts!==series[0].starts+604800*j||
+       r.budget!==Math.floor(total/8)+Number(j<total%8))||
+       (i>0&&series[0].starts<rounds[i-1].starts+604800))throw Error('红包排期或预算不一致');
+   }
+   if(test.prepare(`SELECT 1 FROM draw_summary r WHERE
+     (drawn IS NULL AND paid!=0) OR (drawn IS NOT NULL AND (
+       eligible>joined OR winners!=min(eligible,10) OR paid>budget-(10-winners)
+       OR (winners=10 AND paid!=budget)
+       OR (winners>0 AND (SELECT amount FROM draw_entries e WHERE e.creator_id=r.creator_id AND e.starts=r.starts AND best=1)
+         IS NOT (SELECT max(amount) FROM draw_entries e WHERE e.creator_id=r.creator_id AND e.starts=r.starts))
+     ))`).get())throw Error('红包开奖与报名或派奖明细不一致');
+   if(test.prepare('SELECT 1 FROM prize_accounts WHERE balance<0').get())throw Error('红包余额不足');
+   if(test.prepare(`SELECT 1 FROM prize_actions a LEFT JOIN points p
+     ON p.creator_id=a.creator_id AND p.event='packet:'||a.request_id WHERE
+       (a.state='converted' AND (p.code IS NOT a.code OR p.score IS NOT a.amount/100))
+       OR ((a.state='sent')!=(a.sent_at IS NOT NULL))
+       OR ((a.state IN ('approved','returned','sent'))!=(a.decided IS NOT NULL))`).get())
+     throw Error('红包兑换或转账记录不一致');
    return sql;
  }finally{test.close()}
 }
@@ -144,7 +168,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0016_withdrawals.sql'&&version>=4&&version<=15&&
+   if(migrations.at(-1)==='0017_weekly_draws.sql'&&version>=4&&version<=16&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -165,7 +189,8 @@ function main(){
      }
      if(version<14)data.tables.revenue=[];
      if(version<15)data.tables.revenue=data.tables.revenue.map(row=>({...row,dividend:1}));
-     data.tables.withdrawals=[];
+     if(version<16)data.tables.withdrawals=[];
+     for(const table of drawTables)data.tables[table]=[];
      data.schema=migrations;
    }
    const sql=validate(data);
