@@ -1,5 +1,8 @@
 // All timestamps are UNIX seconds. Monday midnight in Beijing is Sunday 16:00 UTC.
 export const weekSeconds=7*86400
+export const maxDrawWeeks=52
+export const defaultDrawWeeks=8
+export const minDrawBudget=10 // One cent for each of the ten packets.
 const epochMonday=Date.UTC(1970,0,4,16)/1000
 export const mondayOf=(time:number)=>epochMonday+Math.floor((time-epochMonday)/weekSeconds)*weekSeconds
 export const signupEnd=(starts:number)=>starts+6*86400

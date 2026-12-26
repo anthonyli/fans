@@ -159,7 +159,83 @@ test('连续六天均可参加，同一张卡整周限一次，周日不接收�
  assert.equal((await overview()).history[0].winners,0)
 })
 
-test('锁八周、单卡单次、开奖时排除取关、定时和访问并发只开奖一次',async t=>{
+test('期数只接受 1 到 52 的整数，单期 10 分就能发满十个红包',async t=>{
+ const {db,schedule,panel,member,more,at,tick}=await setup(t)
+ for(const weeks of [0,-1,1.5,53,'3',true,null,[]])
+   assert.equal((await schedule({weeks})).status,400,JSON.stringify(weeks))
+ assert.equal((await schedule({available:2**48,weeks:1})).status,400)
+ db.exec('UPDATE periods SET income=10,pool=10,reserve=10;UPDATE payouts SET amount=0,base_amount=0')
+ assert.equal((await schedule({available:10,weeks:2})).status,400)
+ assert.equal((await schedule({available:11,weeks:1})).status,409)
+ assert.deepEqual((await panel()).rounds,[])
+ assert.equal((await schedule({available:10,weeks:1})).status,200)
+ at(starts)
+ assert.equal((await member('draw-join',{starts})).status,200)
+ more(10)
+ at(drawAt)
+ await tick()
+ const {rounds,paid,reserved,available}=await panel()
+ assert.deepEqual([rounds.length,rounds[0].weeks,paid,reserved,available],[1,1,10,0,0])
+ assert.deepEqual(rounds[0].prizes.map(p=>p.amount),Array(10).fill(1))
+})
+
+test('自定三期按整分分完余额，无人或不足十人时未发部分回池，后续预算不变',async t=>{
+ const {schedule,member,panel,overview,at,tick}=await setup(t)
+ assert.equal((await schedule({weeks:3})).status,200)
+ const initial=await panel()
+ assert.deepEqual([initial.available,initial.reserved],[0,9529])
+ assert.deepEqual(initial.rounds.reverse().map(r=>[r.week,r.weeks,r.budget]),[[1,3,3177],[2,3,3176],[3,3,3176]])
+ at(drawAt)
+ await tick()
+ const empty=await panel()
+ assert.deepEqual([empty.available,empty.paid,empty.reserved],[3177,0,6352])
+ const {current,history}=await overview()
+ assert.deepEqual([current.week,current.weeks,current.budget],[2,3,3176])
+ assert.deepEqual(history[0],{...dates(),week:1,weeks:3,winners:0,best:null})
+ assert.equal((await schedule({...dates(3),available:3177,weeks:1})).status,409)
+ at(starts+week)
+ assert.equal((await member('draw-join',{starts:starts+week})).status,200)
+ at(drawAt+week)
+ await tick()
+ const partial=await panel()
+ assert.ok(partial.paid>=1&&partial.paid<=3176-9)
+ assert.deepEqual([partial.available,partial.reserved],[3177+3176-partial.paid,3176])
+ const last=(await overview()).current
+ assert.deepEqual([last.week,last.weeks,last.budget],[3,3,3176])
+ at(drawAt+2*week)
+ await tick()
+ assert.equal((await overview()).current,null)
+ assert.equal((await panel()).available,9529-partial.paid)
+})
+
+test('52 期排期失败整轮回滚，并发只锁一次，后台能查看首尾各期',async t=>{
+ const {db,schedule,panel,overview,at,tick}=await setup(t)
+ const plan=()=>schedule({weeks:52})
+ db.exec("CREATE TRIGGER busy BEFORE INSERT ON draw_rounds WHEN NEW.week=50 BEGIN SELECT RAISE(ABORT,'busy'); END")
+ assert.equal((await plan()).status,503)
+ db.exec('DROP TRIGGER busy')
+ assert.equal((await panel()).reserved,0)
+ assert.deepEqual((await Promise.all([plan(),plan()])).map(r=>r.status).sort(),[200,409])
+ assert.throws(()=>db.exec('UPDATE draw_rounds SET weeks=51 WHERE week=1'),/Draw calendar locked/)
+ assert.throws(()=>db.exec('UPDATE draw_rounds SET week=1 WHERE week=2'),/Draw calendar locked/)
+ const {available,reserved,rounds}=await panel()
+ assert.deepEqual([available,reserved,rounds.length],[0,9529,52])
+ assert.deepEqual(rounds.reverse().map(r=>[r.week,r.weeks,r.starts,r.closes,r.draw_at,r.budget]),
+   Array.from({length:52},(_,i)=>[i+1,52,starts+i*week,closes+i*week,drawAt+i*week,i<13?184:183]))
+ assert.equal((await overview()).current.weeks,52)
+ at(starts+51*week)
+ await tick()
+ const last=(await overview()).current
+ assert.deepEqual([last.week,last.weeks,last.budget],[52,52,183])
+ at(drawAt+51*week)
+ await tick()
+ const {current,history}=await overview()
+ assert.equal(current,null)
+ assert.deepEqual([history[0].week,history[0].weeks],[52,52])
+ assert.equal((await panel()).available,9529)
+})
+
+test('省略期数默认锁八周、单卡单次、开奖时排除取关、定时和访问并发只开奖一次',async t=>{
  const {db,code,post,member,admin,panel,overview,wallet,schedule,more,at,tick}=await setup(t)
  assert.deepEqual(await overview(),{current:null,history:[]})
  assert.equal((await post('admin/schedule-draw',{...dates(),available:9529})).status,403)
@@ -214,7 +290,7 @@ test('锁八周、单卡单次、开奖时排除取关、定时和访问并发�
  at(drawAt+week)
  assert.equal((await join({starts:starts+week})).status,409)
  const second=await overview()
- assert.deepEqual(second.history[0],{week:2,...dates(1),winners:0,best:null})
+ assert.deepEqual(second.history[0],{week:2,weeks:8,...dates(1),winners:0,best:null})
  assert.equal((await panel()).available,1191)
  assert.equal((await schedule({...dates(9),available:1191})).status,409)
  at(drawAt+7*week)
@@ -302,11 +378,10 @@ test('未领回池，失败重试不重复发奖，余额可跨期累计，兑�
  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
 })
 
-test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错误最佳和重复扣款',async t=>{
+async function backupTools(t,db){
  const {mkdtempSync,rmSync,writeFileSync}=await import('node:fs')
  const {tmpdir}=await import('node:os')
  const {spawnSync}=await import('node:child_process')
- const {db,code,schedule,member,more,at,tick}=await setup(t)
  db.exec("DELETE FROM creators WHERE id='other'")
  const dir=mkdtempSync(tmpdir()+'/fans-draw-backup-')
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -320,6 +395,12 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
    assert.equal(run.status,success?0:1,run.stderr)
    return run.stdout
  }
+ return {backup,check,schema}
+}
+
+test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错误最佳和重复扣款',async t=>{
+ const {db,code,schedule,member,more,at,tick}=await setup(t)
+ const {backup,check,schema}=await backupTools(t,db)
  await member('withdraw',{year:2026})
  const old=backup()
  old.schema=schema.slice(0,16)
@@ -353,7 +434,7 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
  const legacy=structuredClone(current)
  legacy.schema=schema.slice(0,17)
  legacy.tables.periods.forEach(p=>{delete p.auto_credit})
- legacy.tables.draw_rounds.forEach(r=>{delete r.closes;delete r.draw_at;delete r.funding})
+ legacy.tables.draw_rounds.forEach(r=>{delete r.closes;delete r.draw_at;delete r.funding;delete r.weeks})
  legacy.tables.draw_entries.forEach(e=>{delete e.legacy_joined})
  assert.match(check(legacy,true),/draw_entries=10/)
  const late=structuredClone(current)
@@ -372,6 +453,44 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
  overdraft.tables.prize_actions.push({id:1,creator_id:'personal',code,request_id:'bad',amount:1193,state:'pending',
    created:'2026-01-01',decided:null,sent_at:null,comment:null})
  check(overdraft,false)
+})
+
+test('兼容 0020 退款后有缺口的备份，混合 8、1、52 期逐轮核对期数和预算',async t=>{
+ const {db,admin,schedule,member,panel,at,tick}=await setup(t)
+ const {backup,check,schema}=await backupTools(t,db)
+ const day='2025-01-01'
+ assert.equal((await admin('revenue-create',{source:'ad',day,cents:10000})).status,200)
+ assert.equal((await schedule({available:10129})).status,200)
+ at(starts)
+ assert.equal((await member('draw-join',{starts})).status,200)
+ assert.equal((await admin('revenue-refund',{id:1,version:1,day})).status,200)
+ assert.equal((await panel()).shortfall,600)
+ const old=backup()
+ old.schema=schema.slice(0,20)
+ old.tables.draw_rounds.forEach(r=>{delete r.weeks})
+ assert.match(check(old,true),/draw_rounds=8/)
+ at(drawAt+7*week)
+ await tick()
+ const {available}=await panel()
+ assert.equal((await schedule({...dates(8),available,weeks:1})).status,200)
+ at(drawAt+8*week)
+ await tick()
+ assert.equal((await schedule({...dates(9),available,weeks:52})).status,200)
+ const previous=(await panel()).rounds.find(r=>r.starts===starts)
+ assert.deepEqual([previous.weeks,previous.winners,previous.prizes[0].amount],[8,1,9529-available])
+ const mixed=backup()
+ assert.match(check(mixed,true),/draw_rounds=61/)
+ for(const corrupt of [
+   rows=>rows.pop(),
+   rows=>{rows.at(-2).weeks=51},
+   rows=>{rows.at(-1).weeks=53},
+   rows=>{rows.at(-1).week=51},
+   rows=>{rows.at(-1).budget++;rows.at(-2).budget--}
+ ]){
+   const invalid=structuredClone(mixed)
+   corrupt(invalid.tables.draw_rounds.sort((a,b)=>a.starts-b.starts))
+   check(invalid,false)
+ }
 })
 
 test('从 0017 升级保留已发红包和待开奖报名，旧场次仍按原定时间截止',t=>{
@@ -416,8 +535,7 @@ function legacySeries(db,first){
 
 function reschedule(db){
  db.exec('PRAGMA foreign_keys=ON; BEGIN')
- db.exec(readFileSync('migrations/0019_reschedule_draws.sql','utf8'))
- db.exec(readFileSync('migrations/0020_automatic_pool.sql','utf8'))
+ for(const file of readdirSync('migrations').sort().slice(18))db.exec(readFileSync('migrations/'+file,'utf8'))
  db.exec('COMMIT')
  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
 }
@@ -433,6 +551,7 @@ test('0019 把周日 20 点旧场次改为同周周一开放，周日零点封�
  reschedule(db)
  const {reserved,available,rounds}=await panel()
  assert.deepEqual([reserved,available],[2029,0])
+ assert.ok(rounds.every(r=>r.weeks===8))
  assert.deepEqual(rounds.reverse().map(r=>[r.week,r.starts,r.closes,r.draw_at,r.budget]),
    budgets.map((budget,i)=>[i+1,monday+i*week,sunday+i*week,draw+i*week,budget]))
  const {current}=await overview()
@@ -467,7 +586,7 @@ test('0019 不改已开奖的第一期，第二期周六的报名随未开奖场
  const before=first()
  at(old+week+60)
  reschedule(db)
- assert.deepEqual(first(),before)
+ assert.deepEqual({...first()},{...before,weeks:8})
  const {rounds,paid}=await panel()
  assert.equal(paid,11)
  assert.deepEqual(rounds.reverse().slice(1).map(r=>[r.week,r.starts,r.closes,r.draw_at,r.budget]),
@@ -507,7 +626,7 @@ test('0019 对已按周一至周六排好的新场次及报名不作修改',asyn
  const rounds=()=>db.prepare('SELECT * FROM draw_summary ORDER BY starts').all()
  const before=rounds()
  reschedule(db)
- assert.deepEqual(rounds(),before)
+ assert.deepEqual(rounds().map(r=>({...r})),before.map(r=>({...r,weeks:8})))
  const entry=db.prepare('SELECT * FROM draw_entries').get()
  assert.deepEqual([entry.starts,entry.joined,entry.legacy_joined],[starts,starts,null])
 })

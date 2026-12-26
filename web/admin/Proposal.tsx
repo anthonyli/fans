@@ -41,7 +41,7 @@ export function Proposal({limit}:{limit:number}){
    <div><h3>{shares.base}%　基础</h3><p>每席一份。受邀和晋升后仍然保留，空席和取关的份额转入公共奖池。</p></div>
    <div><h3>{shares.honor}%　荣誉</h3><p>网上粉丝手动升级或贡献晋升按七折。受邀成员在授予境界享全额，贡献晋升按七折。</p></div>
    <div><h3>{shares.seat}%　专享</h3><p>按受邀上限 {limit} 席核算。只有符合资格的受邀人领取，其余留在公共奖池。</p></div>
-   <div><h3>{shares.public}%　公共奖池</h3><p>另加所有结余，分 8 周发放拼手气红包，每周抽 10 人。</p></div>
+   <div><h3>{shares.public}%　公共奖池</h3><p>另加所有结余，按排期期数平分，每周最多抽 10 人。</p></div>
   </div>
  </>
 }

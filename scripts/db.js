@@ -76,7 +76,9 @@ function validate(data,fromVersion=migrations.length){
    // Apply data migrations to the actual backed up rows. Running them on
    // an empty database would lose both the schedule and the ledger baseline.
    if(fromVersion<migrations.length){
-     if(test.prepare('SELECT 1 FROM draw_pool WHERE paid+reserved>credited').get())throw Error('公共奖池超支');
+     // From 0020 on, refunds may create a shortfall after scheduling.
+     // Those series are checked against their original funding below.
+     if(fromVersion<20&&test.prepare('SELECT 1 FROM draw_pool WHERE paid+reserved>credited').get())throw Error('公共奖池超支');
      test.exec('BEGIN');
      for(const file of migrations.slice(fromVersion))test.exec(readFileSync('migrations/'+file,'utf8'));
      test.exec('COMMIT');
@@ -130,19 +132,21 @@ function validate(data,fromVersion=migrations.length){
    // later refunds temporarily exceed the uncommitted balance.
    const rounds=test.prepare('SELECT s.*,r.funding FROM draw_summary s JOIN draw_rounds r USING(creator_id,starts) ORDER BY s.starts').all();
    let paidBefore=0;
-   for(let i=0;i<rounds.length;i+=8){
-     const series=rounds.slice(i,i+8);
+   for(let i=0;i<rounds.length;){
+     const {weeks}=rounds[i];
+     const series=rounds.slice(i,i+weeks);
      const total=series.reduce((n,r)=>n+r.budget,0);
      if(series[0].funding!==paidBefore+total)throw Error('公共奖池排期资金不一致');
      paidBefore+=series.reduce((n,r)=>n+r.paid,0);
      // A series can straddle 0019: completed draws keep their original
      // timestamps, remaining draws begin on the Monday of their own week.
      const monday=mondayOf(series[0].starts);
-     if(series.length!==8||series.some((r,j)=>r.week!==j+1||
+     if(series.length!==weeks||series.some((r,j)=>r.weeks!==weeks||r.week!==j+1||
        (isCalendarRound(r)?r.starts!==monday+weekSeconds*j:
          (!r.drawn||r.starts!==series[0].starts+weekSeconds*j||(j>0&&isCalendarRound(series[j-1]))))||
-       r.budget!==Math.floor(total/8)+Number(j<total%8))||
+       r.budget!==Math.floor(total/weeks)+Number(j<total%weeks))||
        (i>0&&monday<=mondayOf(rounds[i-1].starts)))throw Error('红包排期或预算不一致');
+     i+=weeks;
    }
    if(test.prepare(`SELECT 1 FROM draw_summary r WHERE
      (drawn IS NULL AND paid!=0) OR (drawn IS NOT NULL AND (
@@ -198,7 +202,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0020_automatic_pool.sql'&&version>=4&&version<=19&&
+   if(migrations.at(-1)==='0021_variable_draw_weeks.sql'&&version>=4&&version<=20&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));

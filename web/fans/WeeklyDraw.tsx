@@ -48,7 +48,7 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
  const featured=showLast?last:r
  return <section className="weekly" aria-label="每周红包">
   {!compact&&<div aria-hidden="true" className="packet-seal"><span>福</span></div>}
-  <div className="between"><span className="weekly-heading"><Gift/>每周红包</span>{featured&&<span>第 {featured.week} / 8 期</span>}</div>
+  <div className="between"><span className="weekly-heading"><Gift/>每周红包</span>{featured&&<span>第 {featured.week} / {featured.weeks} 期</span>}</div>
   {showLast&&last?<><div className="between weekly-value">
     <strong>{last.winners} 人中奖</strong><span>已开奖</span>
    </div>
@@ -56,7 +56,7 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
     <div><span>开奖</span><b>{drawDate(last.draw_at)}</b></div>
     {last.best&&<div><span>手气最佳</span><b><Trophy/> {serial(last.best)}</b></div>}
    </div>
-   <small>{r&&phase?phase==='upcoming'?drawDate(r.starts)+' 开放下期报名（北京时间）':'当前活动为第 '+r.week+' 期 · '+phaseLabels[phase]:'本轮 8 期已结束'}</small>
+   <small>{r&&phase?phase==='upcoming'?drawDate(r.starts)+' 开放下期报名（北京时间）':'当前活动为第 '+r.week+' 期 · '+phaseLabels[phase]:'本轮 '+last.weeks+' 期已结束'}</small>
   </>:r&&phase?<><div className="between weekly-value">
     <div><span>本期奖池</span><strong>{amount(r.budget)}</strong></div><span>{phaseLabels[phase]}</span>
    </div>
@@ -66,7 +66,7 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
    </div>
    <small>北京时间 · {r.joined} 人已参加 · 10 个中奖名额</small>
   </>:<>
-    <p>{last?'本轮 8 期已结束':'首期尚未排期'}</p>
+    <p>{last?'本轮 '+last.weeks+' 期已结束':'首期尚未排期'}</p>
     <div className="draw-dates"><div><span>报名</span><b>周一至周六，任选一天</b></div><div><span>开奖</span><b>周日 19:00（北京时间）</b></div></div>
    </>}
   {children}
@@ -79,8 +79,8 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
    </div>)}
   </details>}
   <details><summary>拼手气规则</summary>
-   <p>每轮 8 期。周一零点起到周六结束前都能报名，周日 19:00 自动开奖（北京时间）。已核验且仍在关注的粉丝每周免费参加一次，报名先后不影响中奖机会。</p>
-   <p>随机抽 10 人，每人一个随机金额红包。人数不足时每人一个，未发金额回池。金额最高者为「手气最佳」，并列时随机选一人，仅公布编号。</p>
+   <p>每周一期。周一零点起到周六结束前都能报名，周日 19:00 自动开奖（北京时间）。已核验且仍在关注的粉丝每周免费参加一次，报名先后不影响中奖机会。</p>
+   <p>随机抽 10 人，每人一个随机金额红包。不足 10 人时每人一个，没人领到的红包自动回到公共奖池。金额最高者为「手气最佳」，并列时随机选一人，仅公布编号。</p>
    <p>中奖后红包自动到账，可在「我的收益」申请提现，或按 1 元兑换 1 贡献分。</p>
   </details>
  </section>

@@ -1,4 +1,4 @@
-import {weekSeconds,mondayOf,signupEnd,sundayDraw} from '../shared/draw-calendar.ts';
+import {weekSeconds,mondayOf,signupEnd,sundayDraw,maxDrawWeeks,minDrawBudget,defaultDrawWeeks} from '../shared/draw-calendar.ts';
 
 // Draw without modulo bias, including budgets larger than a 32-bit integer.
 function below(limit){
@@ -18,7 +18,7 @@ function shuffleFirstTen(items){
  return items;
 }
 export function drawPackets(budget,eligible){
- if(!Number.isSafeInteger(budget)||budget<10||budget>=2**48)throw RangeError('红包预算无效');
+ if(!Number.isSafeInteger(budget)||budget<minDrawBudget||budget>=2**48)throw RangeError('红包预算无效');
  // Always split ten packets. Shuffle before assigning so unclaimed slots
  // are random too. Keep at least one cent for every remaining packet.
  const packets=[];
@@ -62,31 +62,37 @@ export async function closeDraws(env){
 
 export function drawActions({env,sql,rows,reply,fail,text}){
  const db=env.DB,id=env.CREATOR_ID;
- async function schedule({starts,draw_at,available}){
+ async function schedule({starts,draw_at,available,weeks=defaultDrawWeeks}){
    if(!Number.isSafeInteger(starts)||starts<=0||starts!==mondayOf(starts)||draw_at!==sundayDraw(starts))
      return fail('请选择首期开奖日。每周一零点开放，周日 19:00 开奖（北京时间）。');
-   if(!Number.isSafeInteger(available)||available<80)return fail('奖池至少需要 0.80 元。');
+   if(!Number.isInteger(weeks)||weeks<1||weeks>maxDrawWeeks)return fail('排期期数必须是 1 到 '+maxDrawWeeks+' 之间的整数。');
+   const minimum=weeks*minDrawBudget;
+   if(!Number.isSafeInteger(available)||available<minimum)
+     return fail('排定 '+weeks+' 期至少需要 '+(minimum/100).toFixed(2)+' 元。');
+   if(Math.ceil(available/weeks)>=2**48)return fail('单期红包金额过大，请增加期数。');
    const closes=signupEnd(starts);
    // Take the exact displayed balance once. New credits and unused packets
    // stay available for the next series, never enlarging later weeks here.
-   const planned=await db.prepare(`WITH weeks(n) AS (VALUES(0),(1),(2),(3),(4),(5),(6),(7))
-     INSERT INTO draw_rounds(creator_id,starts,closes,draw_at,week,budget,funding)
-     SELECT creator_id,?+n*604800,?+n*604800,?+n*604800,n+1,CAST(? AS INTEGER)/8+(n<?%8),
+   const planned=await db.prepare(`WITH RECURSIVE slots(n,total) AS (
+       SELECT 0,CAST(? AS INTEGER) UNION ALL SELECT n+1,total FROM slots WHERE n+1<total
+     )
+     INSERT INTO draw_rounds(creator_id,starts,closes,draw_at,week,weeks,budget,funding)
+     SELECT creator_id,?+n*604800,?+n*604800,?+n*604800,n+1,total,available/total+(n<available%total),
        CASE WHEN n=0 THEN credited END
-     FROM draw_pool CROSS JOIN weeks
+     FROM draw_pool CROSS JOIN slots
      WHERE creator_id=? AND available=? AND reserved=0
        AND unixepoch()<? AND ?<=unixepoch()+31536000
        AND NOT EXISTS(SELECT 1 FROM draw_rounds WHERE creator_id=? AND starts>?)
-     RETURNING starts`).bind(starts,closes,draw_at,available,available,id,available,closes,draw_at,id,starts-weekSeconds).first();
+     RETURNING starts`).bind(weeks,starts,closes,draw_at,id,available,closes,draw_at,id,starts-weekSeconds).first();
    return planned?reply({ok:true}):fail('奖池金额已变化，或所选周已截止或已有排期，请刷新后重新选择。',409);
  }
  async function overview(){
    await closeDraws(env);
    const [current,history]=await Promise.all([
-     sql(`SELECT starts,closes,draw_at,week,budget,unixepoch() AS now,
+     sql(`SELECT starts,closes,draw_at,week,weeks,budget,unixepoch() AS now,
        (SELECT count(*) FROM draw_entries e WHERE e.creator_id=r.creator_id AND e.starts=r.starts) AS joined
        FROM draw_rounds r WHERE creator_id=? AND drawn IS NULL ORDER BY starts LIMIT 1`).first(),
-     rows(`SELECT r.starts,r.draw_at,r.week,min(10,r.eligible) AS winners,
+     rows(`SELECT r.starts,r.draw_at,r.week,r.weeks,min(10,r.eligible) AS winners,
        (SELECT c.number FROM draw_entries e JOIN cards c USING(creator_id,code)
         WHERE e.creator_id=r.creator_id AND e.starts=r.starts AND e.best=1) AS best
        FROM draw_rounds r WHERE creator_id=? AND drawn IS NOT NULL ORDER BY starts DESC LIMIT 8`)
@@ -95,13 +101,16 @@ export function drawActions({env,sql,rows,reply,fail,text}){
  }
  async function panel(){
    await closeDraws(env);
+   // Bound the history only. A long series must not hide the current
+   // registration window or push the last draw and its winners out of view.
+   const recent=`SELECT starts FROM draw_rounds WHERE creator_id=? AND drawn IS NOT NULL ORDER BY starts DESC LIMIT 16`;
    const [pool,rounds,actions,prizes]=await Promise.all([
      sql('SELECT credited,annual,automatic,reserved,paid,available,shortfall,unixepoch() AS now FROM draw_pool WHERE creator_id=?').first(),
-     rows('SELECT starts,closes,draw_at,week,budget,drawn,eligible,joined,paid,winners,best FROM draw_summary WHERE creator_id=? ORDER BY starts DESC LIMIT 16'),
+     rows(`SELECT starts,closes,draw_at,week,weeks,budget,drawn,eligible,joined,paid,winners,best
+       FROM draw_summary WHERE creator_id=? AND (drawn IS NULL OR starts IN (${recent})) ORDER BY starts DESC`,id),
      rows(`SELECT code,amount,state,created,sent_at,comment FROM prize_actions WHERE creator_id=?
        AND state IN ('sent','returned','converted') ORDER BY id DESC LIMIT 50`),
-     rows(`SELECT starts,code,amount,best FROM draw_entries WHERE creator_id=? AND amount>0 AND starts IN
-       (SELECT starts FROM draw_rounds WHERE creator_id=? ORDER BY starts DESC LIMIT 16)
+     rows(`SELECT starts,code,amount,best FROM draw_entries WHERE creator_id=? AND amount>0 AND starts IN (${recent})
        ORDER BY starts DESC,amount DESC,best DESC`,id)
    ]);
    return {...pool,rounds:rounds.map(r=>({...r,prizes:prizes.filter(p=>p.starts===r.starts)})),actions};

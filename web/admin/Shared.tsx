@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,ReactNode} from 'react'
+import {useEffect,useLayoutEffect,useRef,useState,ReactNode} from 'react'
 import {Check,Copy,X,Inbox} from 'lucide-react'
 import {levels} from './model'
 import {CardPrint} from '../shared/CardPrint'
@@ -17,15 +17,15 @@ export function useAction(){
  const notice=error?<p className="alert" role="alert">{error}</p>:message?<p className="success" role="status"><Check/>{message}</p>:null
  return {busy,run,notice}
 }
-export function Sheet({title,close,children}:{title:string,close:()=>void,children:ReactNode}){
+export function Sheet({title,close,children,centered=false,busy=false}:{title:string,close:()=>void,children:ReactNode,centered?:boolean,busy?:boolean}){
  const ref=useRef<HTMLDialogElement>(null)
- useEffect(()=>{
+ useLayoutEffect(()=>{
    const el=ref.current!
    el.showModal()
    return ()=>el.close()
  },[])
- return <dialog ref={ref} aria-label={title} onCancel={e=>{e.preventDefault();close()}}>
-  <header><h2>{title}</h2><button aria-label="关闭" className="icon" onClick={close}><X/></button></header>
+ return <dialog ref={ref} className={centered?'centered-sheet':undefined} aria-label={title} onCancel={e=>{e.preventDefault();if(!busy)close()}}>
+  <header><h2>{title}</h2><button aria-label="关闭" className="icon" disabled={busy} onClick={close}><X/></button></header>
   <div className="sheet-body">{children}</div>
  </dialog>
 }

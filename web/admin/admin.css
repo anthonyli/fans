@@ -340,16 +340,57 @@ article p{white-space:pre-wrap;color:#ddd7cd;margin:16px 0}
 .cashout .byline b{font-size:17px;font-variant-numeric:tabular-nums}
 
 .draw-schedule{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:16px 0}
-.draw-schedule label{max-width:100%}
-.draw-schedule select{display:block;margin-top:6px}
 .draw-schedule span{color:var(--gold);font-size:16px}
 .draw-schedule small{font-size:13px}
+.draw-planner{display:grid;grid-template-columns:minmax(230px,1.2fr) minmax(144px,.7fr) minmax(180px,1fr) auto;align-items:center;gap:16px clamp(18px,3vw,42px);margin:18px 0 22px}
+.draw-planner select,.draw-stepper,.draw-planner>.primary{height:46px}
+.draw-count{display:grid;gap:8px}
+.draw-stepper{display:grid;grid-template-columns:44px 1fr 44px;background:var(--field);border:1px solid #ffffff24;border-radius:7px}
+.draw-stepper:focus-within{border-color:var(--gold)}
+.draw-stepper button{color:var(--gold);border-radius:6px}
+.draw-stepper button:hover:not(:disabled){background:#e5c49714}
+.draw-stepper input{border:0;border-radius:0;background:none;padding:0 4px;text-align:center;font-size:16px;font-weight:600;caret-color:var(--gold)}
+.draw-stepper input:focus-visible{outline-offset:-3px}
+.draw-stepper:has([aria-invalid=true]){border-color:#ffc6af}
+.count-error{color:#ffc6af}
+.draw-estimate{min-width:0;overflow-wrap:anywhere}
+.draw-estimate b{font-size:16px;color:var(--gold)}
+.draw-estimate small{margin-top:5px}
+dialog.centered-sheet{margin:auto;width:min(464px,calc(100% - 28px));height:fit-content;max-height:calc(100dvh - 36px);border-radius:16px;box-shadow:0 24px 76px #0009;scrollbar-color:#75644e transparent}
+dialog.centered-sheet[open]{animation:review-in .18s cubic-bezier(.16,1,.3,1)}
+@keyframes review-in{from{transform:translateY(12px);opacity:.55}}
+.centered-sheet header{padding:16px 18px 16px 28px}
+.centered-sheet .sheet-body{padding:22px 28px 26px}
+.draw-total{display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:12px}
+.draw-total span:first-child{grid-column:1/-1;color:var(--dim)}
+.draw-total strong{color:var(--gold);font-size:32px;line-height:1.4}
+.draw-total span:last-child{text-align:right;white-space:nowrap;color:var(--gold);font-weight:600}
+.draw-review dl{gap:8px 12px;margin:0}
+.draw-review dt{text-align:left}
+.draw-review .draw-split{padding-top:14px}
+.draw-review .draw-calendar{margin-top:18px;border-top:1px solid var(--line);padding:16px 0 8px}
+.draw-review .draw-lock{display:flex;align-items:flex-start;gap:7px;color:var(--gold);font-size:13px;margin:18px 0}
+.draw-lock svg{width:15px;margin-top:1px}
+.draw-choices{display:grid;grid-template-columns:2fr 3fr;gap:12px}
+.draw-choices button{min-height:46px;padding-inline:10px}
+@media(max-width:960px){
+ .draw-planner{grid-template-columns:1.3fr 1fr;gap:20px}
+}
+@media(max-width:600px){
+ .draw-planner{grid-template-columns:1fr;gap:16px}
+ .draw-planner select{font-size:16px}
+ .draw-estimate{padding-top:14px;border-top:1px solid var(--line)}
+ .draw-estimate small{margin-top:1px}
+ .centered-sheet header{padding:12px 12px 12px 20px}
+ .centered-sheet .sheet-body{padding:16px 20px 20px}
+ .draw-total strong{font-size:28px}
+}
 .draw-panel details{margin-top:12px}
 .draw-panel .line{flex-wrap:wrap}
 .pool-totals{grid-template-columns:repeat(4,minmax(0,1fr));align-items:baseline;gap:14px;margin:0}
 .pool-totals dd{text-align:left;font-size:19px;font-weight:600;overflow-wrap:anywhere}
 .pool-totals div:first-child dd{font-size:26px;color:var(--gold)}
-.draw-panel h2{border-top:1px solid var(--line);padding-top:20px;margin-top:22px}
+.draw-panel>h2{border-top:1px solid var(--line);padding-top:20px;margin-top:22px}
 @media(max-width:740px){.pool-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.pool-totals dd{font-size:16px}.pool-totals div:first-child dd{font-size:20px}}
 @media(max-width:600px){.draw-schedule>*{width:100%}.draw-panel .bar{flex-wrap:wrap}}
 .packet-winner{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)}
