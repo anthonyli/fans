@@ -29,6 +29,11 @@
   ],
   "ratelimits": [
     {
+      "name": "CARD_LOOKUP_LIMIT",
+      "namespace_id": "8795",
+      "simple": {"limit": 15, "period": 60}
+    },
+    {
       "name": "BOOKING_LIMIT",
       "namespace_id": "8793",
       "simple": {

@@ -111,6 +111,7 @@ function validate(data){
      const series=rounds.slice(i,i+8);
      const total=series.reduce((n,r)=>n+r.budget,0);
      if(series.length!==8||series.some((r,j)=>r.week!==j+1||r.starts!==series[0].starts+604800*j||
+       r.closes!==series[0].closes+604800*j||r.draw_at!==series[0].draw_at+604800*j||
        r.budget!==Math.floor(total/8)+Number(j<total%8))||
        (i>0&&series[0].starts<rounds[i-1].starts+604800))throw Error('红包排期或预算不一致');
    }
@@ -168,7 +169,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0017_weekly_draws.sql'&&version>=4&&version<=16&&
+   if(migrations.at(-1)==='0018_weekly_calendar.sql'&&version>=4&&version<=17&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -190,7 +191,8 @@ function main(){
      if(version<14)data.tables.revenue=[];
      if(version<15)data.tables.revenue=data.tables.revenue.map(row=>({...row,dividend:1}));
      if(version<16)data.tables.withdrawals=[];
-     for(const table of drawTables)data.tables[table]=[];
+     if(version<17)for(const table of drawTables)data.tables[table]=[];
+     else data.tables.draw_rounds=data.tables.draw_rounds.map(r=>({...r,closes:r.starts+600,draw_at:r.starts+600}));
      data.schema=migrations;
    }
    const sql=validate(data);

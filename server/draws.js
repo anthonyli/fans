@@ -1,4 +1,4 @@
-const WEEK=7*86400;
+import {weekSeconds,mondayOf,signupEnd,sundayDraw} from '../shared/draw-calendar.ts';
 
 // Draw without modulo bias, including budgets larger than a 32-bit integer.
 function below(limit){
@@ -38,7 +38,7 @@ export function drawPackets(budget,eligible){
 export async function closeDraws(env){
  const db=env.DB,id=env.CREATOR_ID;
  const {results:due}=await db.prepare(`SELECT starts,budget FROM draw_rounds
-   WHERE creator_id=? AND drawn IS NULL AND starts<=unixepoch()-600 ORDER BY starts`).bind(id).all();
+   WHERE creator_id=? AND drawn IS NULL AND draw_at<=unixepoch() ORDER BY starts`).bind(id).all();
  for(const {starts,budget} of due){
    const {revision}=await db.prepare('SELECT revision FROM creators WHERE id=?').bind(id).first();
    const {results}=await db.prepare(`SELECT e.code FROM draw_entries e JOIN cards c USING(creator_id,code)
@@ -49,7 +49,7 @@ export async function closeDraws(env){
    const token=crypto.randomUUID();
    await db.batch([
      db.prepare(`UPDATE draw_rounds SET drawn=unixepoch(),draw_id=?,eligible=?
-       WHERE creator_id=? AND starts=? AND drawn IS NULL AND starts<=unixepoch()-600
+       WHERE creator_id=? AND starts=? AND drawn IS NULL AND draw_at<=unixepoch()
        AND EXISTS(SELECT 1 FROM creators WHERE id=? AND revision=?)`)
        .bind(token,results.length,id,starts,id,revision),
      db.prepare(`UPDATE draw_entries AS e SET amount=p.value->>'amount',best=(p.key=0)
@@ -62,28 +62,30 @@ export async function closeDraws(env){
 
 export function drawActions({env,sql,rows,reply,fail,text}){
  const db=env.DB,id=env.CREATOR_ID;
- async function schedule({starts,available}){
-   if(!Number.isSafeInteger(starts)||starts%60||starts<=0||!Number.isSafeInteger(available)||available<80)
-     return fail('请选择首场时间，奖池至少需要 0.80 元。');
+ async function schedule({starts,draw_at,available}){
+   if(!Number.isSafeInteger(starts)||starts<=0||starts!==mondayOf(starts)||draw_at!==sundayDraw(starts))
+     return fail('请选择首期开奖日。每周一零点开放，周日 19:00 开奖（北京时间）。');
+   if(!Number.isSafeInteger(available)||available<80)return fail('奖池至少需要 0.80 元。');
+   const closes=signupEnd(starts);
    // Take the exact displayed balance once. New credits and unused packets
    // stay available for the next series, never enlarging later weeks here.
    const planned=await db.prepare(`WITH weeks(n) AS (VALUES(0),(1),(2),(3),(4),(5),(6),(7))
-     INSERT INTO draw_rounds(creator_id,starts,week,budget)
-     SELECT creator_id,?+n*604800,n+1,CAST(? AS INTEGER)/8+(n<?%8)
+     INSERT INTO draw_rounds(creator_id,starts,closes,draw_at,week,budget)
+     SELECT creator_id,?+n*604800,?+n*604800,?+n*604800,n+1,CAST(? AS INTEGER)/8+(n<?%8)
      FROM draw_pool CROSS JOIN weeks
      WHERE creator_id=? AND credited-reserved-paid=? AND reserved=0
-       AND ? BETWEEN unixepoch()+1 AND unixepoch()+31536000
+       AND unixepoch()<? AND ?<=unixepoch()+31536000
        AND NOT EXISTS(SELECT 1 FROM draw_rounds WHERE creator_id=? AND starts>?)
-     RETURNING starts`).bind(starts,available,available,id,available,starts,id,starts-WEEK).first();
-   return planned?reply({ok:true}):fail('奖池或排期已变化。首场须在未来一年内，且距上场至少 7 天，请刷新核对。',409);
+     RETURNING starts`).bind(starts,closes,draw_at,available,available,id,available,closes,draw_at,id,starts-weekSeconds).first();
+   return planned?reply({ok:true}):fail('奖池金额已变化，或所选周已截止或已有排期，请刷新后重新选择。',409);
  }
  async function overview(){
    await closeDraws(env);
    const [current,history]=await Promise.all([
-     sql(`SELECT starts,week,budget,unixepoch() AS now,
+     sql(`SELECT starts,closes,draw_at,week,budget,unixepoch() AS now,
        (SELECT count(*) FROM draw_entries e WHERE e.creator_id=r.creator_id AND e.starts=r.starts) AS joined
        FROM draw_rounds r WHERE creator_id=? AND drawn IS NULL ORDER BY starts LIMIT 1`).first(),
-     rows(`SELECT r.starts,r.week,min(10,r.eligible) AS winners,
+     rows(`SELECT r.starts,r.draw_at,r.week,min(10,r.eligible) AS winners,
        (SELECT c.number FROM draw_entries e JOIN cards c USING(creator_id,code)
         WHERE e.creator_id=r.creator_id AND e.starts=r.starts AND e.best=1) AS best
        FROM draw_rounds r WHERE creator_id=? AND drawn IS NOT NULL ORDER BY starts DESC LIMIT 8`)
@@ -94,7 +96,7 @@ export function drawActions({env,sql,rows,reply,fail,text}){
    await closeDraws(env);
    const [pool,rounds,actions,prizes]=await Promise.all([
      sql('SELECT credited,reserved,paid,credited-reserved-paid AS available,unixepoch() AS now FROM draw_pool WHERE creator_id=?').first(),
-     rows('SELECT starts,week,budget,drawn,eligible,joined,paid,winners,best FROM draw_summary WHERE creator_id=? ORDER BY starts DESC LIMIT 16'),
+     rows('SELECT starts,closes,draw_at,week,budget,drawn,eligible,joined,paid,winners,best FROM draw_summary WHERE creator_id=? ORDER BY starts DESC LIMIT 16'),
      rows(`SELECT code,amount,state,created,sent_at,comment FROM prize_actions WHERE creator_id=?
        AND state IN ('sent','returned','converted') ORDER BY id DESC LIMIT 50`),
      rows(`SELECT starts,code,amount,best FROM draw_entries WHERE creator_id=? AND amount>0 AND starts IN
@@ -107,22 +109,35 @@ export function drawActions({env,sql,rows,reply,fail,text}){
    await closeDraws(env);
    const [account,packets,actions]=await Promise.all([
      sql('SELECT balance,version FROM prize_accounts WHERE creator_id=? AND code=?',code).first(),
-     rows(`SELECT e.starts,r.week,r.drawn,e.amount,e.best FROM draw_entries e JOIN draw_rounds r USING(creator_id,starts)
+     rows(`SELECT e.starts,r.draw_at,r.week,r.drawn,e.amount,e.best FROM draw_entries e JOIN draw_rounds r USING(creator_id,starts)
        WHERE e.creator_id=? AND e.code=? ORDER BY e.starts DESC`,code),
      rows('SELECT amount,state,created,comment,sent_at FROM prize_actions WHERE creator_id=? AND code=? ORDER BY id DESC',code)
    ]);
    return {...account,packets,actions};
  }
  async function member(action,code,body,statement){
+   if(action==='draw-result'){
+     if(!Number.isSafeInteger(body.starts))return fail('请选择开奖期数。');
+     await closeDraws(env);
+     const result=await db.prepare(`SELECT r.starts,r.week,r.draw_at,r.drawn,e.joined,e.amount,e.best
+       FROM draw_rounds r LEFT JOIN draw_entries e
+         ON r.creator_id=e.creator_id AND r.starts=e.starts AND e.code=?
+       WHERE r.creator_id=? AND r.starts=?`).bind(code,id,body.starts).first();
+     return result?reply(result):fail('找不到这期活动。',404);
+   }
    if(action==='draw-join'){
      if(!Number.isSafeInteger(body.starts))return fail('请选择本期活动。');
      const joined=await sql(`INSERT INTO draw_entries(creator_id,starts,code,joined)
        SELECT r.creator_id,r.starts,c.code,unixepoch() FROM draw_rounds r JOIN cards c USING(creator_id)
        WHERE r.creator_id=? AND r.starts=? AND c.code=? AND c.status='active'
-         AND r.drawn IS NULL AND unixepoch()>=r.starts AND unixepoch()<r.starts+600
+         AND r.drawn IS NULL AND unixepoch()>=r.starts AND unixepoch()<r.closes
        ON CONFLICT DO NOTHING RETURNING starts`,body.starts,code).first();
      if(joined)return reply(joined);
-     const previous=await sql('SELECT starts FROM draw_entries WHERE creator_id=? AND starts=? AND code=?',body.starts,code).first();
+     const previous=await sql(`SELECT e.starts,unixepoch()<r.closes AS open
+       FROM draw_entries e JOIN draw_rounds r USING(creator_id,starts)
+       WHERE e.creator_id=? AND e.starts=? AND e.code=?`,body.starts,code).first();
+     // A returning fan can confirm a successful signup after a reload or a lost response.
+     if(body.confirmExisting===true&&previous?.open)return reply({starts:previous.starts});
      return fail(previous?'本期已经报名，无需重复参加。':'本期未开放或不符合参与条件，请刷新查看。',409);
    }
    const {version,amount}=body;

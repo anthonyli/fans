@@ -4,8 +4,14 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,readdirSync} from 'node:fs'
 import worker from '../server/worker.js'
 import {drawPackets} from '../server/draws.js'
+import {drawPhase,firstWeek} from '../shared/draw-calendar.ts'
 
-const starts=1800000000,week=604800
+// Explicit local dates cover both the UTC day boundary and a new calendar year.
+const starts=Date.parse('2026-12-28T00:00:00+08:00')/1000
+const closes=Date.parse('2027-01-03T00:00:00+08:00')/1000
+const drawAt=Date.parse('2027-01-03T19:00:00+08:00')/1000
+const week=604800
+const dates=(i=0)=>({starts:starts+i*week,draw_at:drawAt+i*week})
 async function setup(t){
  const db=new DatabaseSync(':memory:')
  t.after(()=>db.close())
@@ -37,7 +43,7 @@ async function setup(t){
  assert.equal(reserve,9529)
  assert.equal((await panel()).available,0)
  assert.equal((await admin('finalize',{...budget,snapshot})).status,200)
- const schedule=(extra={})=>admin('schedule-draw',{starts,available:reserve,...extra})
+ const schedule=(extra={})=>admin('schedule-draw',{...dates(),available:reserve,...extra})
  function more(n){
    for(let i=2;i<=n;i++){
      const code=String(i).padStart(16,'0')
@@ -61,20 +67,104 @@ test('拼手气始终发满十个正数红包，总额精确到分，手气最�
  assert.equal(drawPackets(10,[]).length,0)
 })
 
-test('锁八周、单卡单次、截止时排除取关、定时和访问并发只开奖一次',async t=>{
+test('后台首期默认值和粉丝端状态都在北京时间的周一、周日和开奖时刻切换',()=>{
+ const round={...dates(),closes}
+ for(const [time,phase,first] of [
+   [starts-1,'upcoming',starts],[starts,'open',starts],[closes-1,'open',starts],
+   [closes,'waiting',starts+week],[drawAt-1,'waiting',starts+week],
+   [drawAt,'drawing',starts+week],[starts+week,'drawing',starts+week]
+ ]){
+   assert.equal(drawPhase(round,time),phase)
+   assert.equal(firstWeek(time),first)
+ }
+ assert.equal(firstWeek(starts,starts-week),starts)
+ assert.equal(firstWeek(starts,starts-week+3600),starts+week)
+})
+
+test('首期按北京时间排定，周一至周六可从本周开始，周日只能排下周或更晚',async t=>{
+ const {schedule,admin,at,overview,member}=await setup(t)
+ for(const bad of [
+   {starts:starts-60},{starts:starts+86400,draw_at:drawAt+86400},{starts:starts+28800,draw_at:drawAt+28800},
+   {draw_at:closes-60},{draw_at:closes},{draw_at:drawAt-1},{draw_at:drawAt+60},{draw_at:drawAt+week},
+   {draw_at:starts+week},{draw_at:String(drawAt)}
+ ])assert.equal((await schedule(bad)).status,400,JSON.stringify(bad))
+ assert.equal((await admin('schedule-draw',{starts,available:9529})).status,400)
+ assert.equal((await admin('schedule-draw',{draw_at:drawAt,available:9529})).status,400)
+ assert.equal((await schedule(dates(-1))).status,409)
+ at(closes)
+ assert.equal((await schedule()).status,409)
+ assert.equal((await schedule(dates(1))).status,200)
+ const {current}=await overview()
+ assert.deepEqual([current.starts,current.closes,current.draw_at],[starts+week,closes+week,drawAt+week])
+ assert.equal((await member('draw-join',{starts:starts+week})).status,409)
+})
+
+test('周六最后一秒还能报名，周日零点封盘，19 点之前查询和定时任务都不会提前开奖',async t=>{
+ const {schedule,member,at,tick,overview,panel,wallet,db,code}=await setup(t)
+ at(closes-1)
+ assert.equal((await schedule()).status,200)
+ assert.equal((await member('draw-join',{starts})).status,200)
+ assert.equal(db.prepare('SELECT joined FROM draw_entries').get().joined,closes-1)
+ for(const time of [closes,drawAt-1]){
+   at(time)
+   await tick()
+   const {current,history}=await overview()
+   assert.deepEqual([current.starts,current.closes,current.draw_at,current.joined],[starts,closes,drawAt,1])
+   assert.deepEqual(history,[])
+   assert.equal((await wallet()).packets[0].drawn,null)
+   assert.equal((await panel()).reserved,9529)
+ }
+ at(drawAt)
+ await tick()
+ const draw=await overview()
+ assert.equal(draw.history[0].draw_at,drawAt)
+ assert.equal(draw.history[0].winners,1)
+ assert.equal(draw.current.starts,starts+week)
+ const result=await wallet()
+ assert.equal(result.packets[0].drawn,drawAt)
+ assert.ok(result.balance>0)
+ at(starts+week-1)
+ assert.equal((await member('draw-join',{starts:starts+week})).status,409)
+ at(starts+week)
+ assert.equal((await member('draw-join',{starts:starts+week})).status,200)
+ assert.equal((await member('draw-join',{starts:starts+week})).status,409)
+ assert.equal(db.prepare('SELECT count(*) AS n FROM draw_entries WHERE code=?').get(code).n,2)
+})
+
+test('连续六天均可参加，同一张卡整周限一次，周日不接收本期或下期报名',async t=>{
+ const {schedule,member,at,tick,overview}=await setup(t)
+ assert.equal((await schedule()).status,200)
+ for(let i=0;i<6;i++){
+   const when=starts+i*week
+   at(when+i*86400+12*3600)
+   assert.equal((await member('draw-join',{starts:when})).status,200)
+   at(closes+i*week-1)
+   assert.equal((await member('draw-join',{starts:when})).status,409)
+   at(drawAt+i*week)
+   await tick()
+ }
+ for(const time of [closes,drawAt-1]){
+   at(time+6*week)
+   for(const i of [6,7])assert.equal((await member('draw-join',{starts:starts+i*week})).status,409)
+   assert.equal((await overview()).current.joined,0)
+ }
+ at(drawAt+6*week)
+ assert.equal((await overview()).history[0].winners,0)
+})
+
+test('锁八周、单卡单次、开奖时排除取关、定时和访问并发只开奖一次',async t=>{
  const {db,code,post,member,admin,panel,overview,wallet,schedule,more,at,tick}=await setup(t)
  assert.deepEqual(await overview(),{current:null,history:[]})
- assert.equal((await post('admin/schedule-draw',{starts,available:9529})).status,403)
- assert.equal((await admin('schedule-draw',{starts,available:9529},'other')).status,409)
+ assert.equal((await post('admin/schedule-draw',{...dates(),available:9529})).status,403)
+ assert.equal((await admin('schedule-draw',{...dates(),available:9529},'other')).status,409)
  assert.equal((await schedule({available:79})).status,400)
  assert.equal((await schedule({available:9528})).status,409)
- assert.equal((await schedule({starts:starts-60})).status,409)
  assert.deepEqual((await Promise.all([schedule(),schedule()])).map(r=>r.status).sort(),[200,409])
  const first=await panel()
  assert.equal(first.available,0)
  assert.equal(first.reserved,9529)
- assert.deepEqual(first.rounds.reverse().map(r=>[r.week,r.starts,r.budget]),
-   Array.from({length:8},(_,i)=>[i+1,starts+i*week,i?1191:1192]))
+ assert.deepEqual(first.rounds.reverse().map(r=>[r.week,r.starts,r.closes,r.draw_at,r.budget]),
+   Array.from({length:8},(_,i)=>[i+1,starts+i*week,closes+i*week,drawAt+i*week,i?1191:1192]))
  const join=(extra={})=>member('draw-join',{starts,...extra})
  assert.equal((await join()).status,409)
  at(starts)
@@ -82,16 +172,17 @@ test('锁八周、单卡单次、截止时排除取关、定时和访问并发�
  db.exec("UPDATE cards SET status='left'")
  assert.equal((await join()).status,409)
  db.exec("UPDATE cards SET status='active'")
- at(starts+599)
+ at(closes-1)
  const attempts=await Promise.all([join(),join()])
  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409])
  assert.deepEqual(await attempts.find(r=>r.ok).json(),{starts})
  more(15)
+ at(closes)
  db.exec("UPDATE cards SET status='left' WHERE number=15")
  assert.equal((await overview()).current.joined,15)
  await tick()
  assert.equal((await wallet()).packets[0].drawn,null)
- at(starts+600)
+ at(drawAt)
  await Promise.all([tick(),overview(),tick()])
  const prizes=()=>db.prepare('SELECT * FROM draw_entries WHERE amount>0 ORDER BY amount DESC').all()
  const saved=prizes()
@@ -99,7 +190,7 @@ test('锁八周、单卡单次、截止时排除取关、定时和访问并发�
  assert.equal(saved.reduce((s,w)=>s+w.amount,0),1192)
  assert.equal(saved.filter(w=>w.best).length,1)
  assert.equal(saved.find(w=>w.best).amount,saved[0].amount)
- assert.equal(saved.some(w=>w.code.endsWith('0015')),false)
+ assert.equal(saved.some(w=>w.code===String(15).padStart(16,'0')),false)
  const publicResult=await overview()
  assert.equal(publicResult.current.starts,starts+week)
  assert.equal(publicResult.history[0].winners,10)
@@ -113,13 +204,13 @@ test('锁八周、单卡单次、截止时排除取关、定时和访问并发�
  assert.equal(report.prizes[0].amount,saved[0].amount)
  assert.equal((await panel()).reserved,8337)
  assert.equal((await panel()).available,0)
- at(starts+week+600)
+ at(drawAt+week)
  assert.equal((await join({starts:starts+week})).status,409)
  const second=await overview()
- assert.deepEqual(second.history[0],{week:2,starts:starts+week,winners:0,best:null})
+ assert.deepEqual(second.history[0],{week:2,...dates(1),winners:0,best:null})
  assert.equal((await panel()).available,1191)
- assert.equal((await schedule({starts:starts+9*week,available:1191})).status,409)
- at(starts+7*week+600)
+ assert.equal((await schedule({...dates(9),available:1191})).status,409)
+ at(drawAt+7*week)
  await tick()
  assert.deepEqual(prizes(),saved)
  const {history}=await overview()
@@ -127,8 +218,8 @@ test('锁八周、单卡单次、截止时排除取关、定时和访问并发�
  assert.deepEqual(history[7],publicResult.history[0])
  const closed=await panel()
  assert.deepEqual([closed.available,closed.paid,closed.reserved],[8337,1192,0])
- assert.equal((await schedule({starts:starts+7*week+3600,available:8337})).status,409)
- assert.equal((await schedule({starts:starts+8*week,available:8337})).status,200)
+ assert.equal((await schedule({...dates(7),available:8337})).status,409)
+ assert.equal((await schedule({...dates(8),available:8337})).status,200)
 })
 
 test('未领回池，失败重试不重复发奖，余额可跨期累计，兑换和提现互斥',async t=>{
@@ -136,7 +227,7 @@ test('未领回池，失败重试不重复发奖，余额可跨期累计，兑�
  await schedule()
  at(starts)
  await member('draw-join',{starts})
- at(starts+600)
+ at(drawAt)
  db.exec("CREATE TRIGGER busy BEFORE UPDATE ON draw_entries BEGIN SELECT RAISE(ABORT,'busy'); END")
  await assert.rejects(tick)
  assert.equal(db.prepare('SELECT count(drawn) AS n FROM draw_rounds').get().n,0)
@@ -148,7 +239,7 @@ test('未领回池，失败重试不重复发奖，余额可跨期累计，兑�
  assert.equal((await panel()).available,1192-first.balance)
  // Known second packet to cover whole-yuan conversion with fractional change.
  db.prepare('INSERT INTO draw_entries(creator_id,starts,code,joined,amount,best) VALUES(?,?,?,?,321,1)').run('personal',starts+week,code,starts+week)
- at(starts+week+600)
+ at(drawAt+week)
  db.prepare("UPDATE draw_rounds SET drawn=unixepoch(),eligible=1,draw_id='second' WHERE week=2").run()
  const {balance,version}=await wallet()
  assert.equal(balance,first.balance+321)
@@ -241,10 +332,20 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
  at(starts)
  await member('draw-join',{starts})
  more(10)
- at(starts+600)
+ at(drawAt)
  await tick()
  const current=backup()
  check(current,true)
+ const legacy=structuredClone(current)
+ legacy.schema=schema.slice(0,17)
+ legacy.tables.draw_rounds.forEach(r=>{delete r.closes;delete r.draw_at})
+ assert.match(check(legacy,true),/draw_entries=10/)
+ const late=structuredClone(current)
+ late.tables.draw_entries[0].joined=closes
+ check(late,false)
+ const tooEarly=structuredClone(current)
+ tooEarly.tables.draw_rounds[0].drawn=drawAt-1
+ check(tooEarly,false)
  const badBudget=structuredClone(current)
  badBudget.tables.draw_rounds[1].budget+=1
  check(badBudget,false)
@@ -255,6 +356,34 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
  overdraft.tables.prize_actions.push({id:1,creator_id:'personal',code,request_id:'bad',amount:1193,state:'pending',
    created:'2026-01-01',decided:null,sent_at:null,comment:null})
  check(overdraft,false)
+})
+
+test('从 0017 升级保留已发红包和待开奖报名，旧场次仍按原定时间截止',t=>{
+ const db=new DatabaseSync(':memory:')
+ t.after(()=>db.close())
+ const schema=readdirSync('migrations').sort()
+ for(const file of schema.slice(0,17))db.exec(readFileSync('migrations/'+file,'utf8'))
+ const old=starts-3600,code='0000000000000001'
+ db.prepare(`INSERT INTO cards(creator_id,code,number,salt,verifier,status,issued)
+   VALUES('personal',?,1,'s','v','active',1)`).run(code)
+ for(let i=0;i<8;i++){
+   db.prepare("INSERT INTO draw_rounds(creator_id,starts,week,budget) VALUES('personal',?,?,100)").run(old+week*i,i+1)
+ }
+ db.prepare("UPDATE draw_rounds SET drawn=starts+600,draw_id='first',eligible=1 WHERE week=1").run()
+ db.prepare(`INSERT INTO draw_entries(creator_id,starts,code,joined,amount,best)
+   VALUES('personal',?,?,?,11,1),('personal',?,?,?,0,0)`).run(old,code,old,old+week,code,old+week+599)
+ db.exec(readFileSync('migrations/'+schema[17],'utf8'))
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+ assert.equal(db.prepare('SELECT balance FROM prize_accounts').get().balance,11)
+ const rounds=db.prepare('SELECT * FROM draw_summary ORDER BY starts').all()
+ assert.equal(rounds.length,8)
+ assert.deepEqual([rounds[0].winners,rounds[0].best,rounds[0].paid],[1,1,11])
+ assert.deepEqual([rounds[1].joined,rounds[1].drawn],[1,null])
+ for(const r of rounds){
+   assert.equal(r.closes,r.starts+600)
+   assert.equal(r.draw_at,r.closes)
+ }
+ assert.throws(()=>db.exec('UPDATE draw_entries SET joined=starts+600'))
 })
 
 test('整轮 8 周可供 1,000 人报名，每周 10 名且 80 个红包合计不超支',async t=>{
@@ -268,7 +397,7 @@ test('整轮 8 周可供 1,000 人报名，每周 10 名且 80 个红包合计�
    at(when)
    db.prepare(`INSERT INTO draw_entries(creator_id,starts,code,joined)
      SELECT creator_id,?,code,unixepoch() FROM cards WHERE creator_id='personal'`).run(when)
-   at(when+600)
+   at(drawAt+i*week)
    await tick()
    const {rounds,available,reserved,paid}=await panel()
    assert.equal(available,0)
@@ -293,7 +422,7 @@ test('最低八周预算每包一分，金额并列时只产生一位手气最�
  at(starts)
  await member('draw-join',{starts})
  more(10)
- at(starts+600)
+ at(drawAt)
  await tick()
  const {rounds,reserved,paid}=await panel()
  assert.deepEqual([reserved,paid],[70,10])

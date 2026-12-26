@@ -52,7 +52,7 @@ async function api(req,env,path){
  if(path==='/api/proofs'&&Number(req.headers.get('Content-Length'))>4096)return fail('仅支持文字，请将贡献说明控制在 400 字以内。',413);
  const body=await req.json().catch(()=>null);
  if(!body)return fail('请检查输入。');
- const {code,number,pin}=body;
+ const {code:barcode,number,pin}=body;
  const ledger=createLedger(env);
  if(path.startsWith('/api/admin/')){
    return adminApi(req,env,path.slice('/api/admin/'.length),body,ledger);
@@ -96,7 +96,7 @@ async function api(req,env,path){
      const duplicate=await sql(`SELECT 1 FROM cards WHERE creator_id=? AND
        ((platform=? COLLATE NOCASE AND fan=? COLLATE NOCASE) OR (channel=? AND contact=? COLLATE NOCASE))`)
        .bind(id,platform,fan,channel,contact).first();
-     if(duplicate)return fail('该平台账号或联系方式已登记。每人限领一张，请到「我的收益」输入申请码或查询码，或联系创作者核实。',409);
+     if(duplicate)return fail('该平台账号或联系方式已登记。请到「我的收益」用编号和查询密码查卡，或使用原申请码。',409);
      return fail(shared?'普通名额已满或编号已被选走，请重新选号。':'编号或邀请已使用，已领卡请到「我的收益」查询。',409);
    }
    return reply({status:'pending',receipt},201);
@@ -112,22 +112,39 @@ async function api(req,env,path){
    if(!['active','left'].includes(row.status))return reply({status:'pending'});
    return ledger.publicCard(row.code,true);
  }
- if(typeof code!=='string'||!/^\d{16}$/.test(code))return fail('请提供 16 位条码。');
- if(path==='/api/public')return ledger.publicCard(code);
- const prize=['/api/draw-join','/api/prize-withdraw','/api/prize-convert'].includes(path);
- if(!prize&&!['/api/statement','/api/withdraw','/api/apply','/api/proofs','/api/proof-history'].includes(path))return fail('未找到。',404);
+ const byNumber=number!==undefined;
+ const numberRoute=path==='/api/by-number';
+ const acceptsNumber=numberRoute||['/api/statement','/api/draw-join','/api/draw-result'].includes(path);
+ const short=typeof number==='string'&&/^\d{1,4}$/.test(number)?Number(number):number;
+ if(byNumber||numberRoute){
+   if(!acceptsNumber||barcode!==undefined||!Number.isInteger(short)||short<1||short>1000)
+     return fail('请输入 0001 至 1000 的身份卡编号。');
+ }else if(typeof barcode!=='string'||!/^\d{16}$/.test(barcode))return fail('请提供 16 位条码。');
+ if(path==='/api/public')return ledger.publicCard(barcode);
+ const prize=['/api/draw-join','/api/draw-result','/api/prize-withdraw','/api/prize-convert'].includes(path);
+ if(!numberRoute&&!prize&&!['/api/statement','/api/withdraw','/api/apply','/api/proofs','/api/proof-history'].includes(path))return fail('未找到。',404);
  if(!pinValid(pin))return fail('请输入六位查询密码。');
- // Reserve a try atomically before verification so concurrent requests share the limit.
+ const ip=req.headers.get('CF-Connecting-IP');
+ if(byNumber&&ip&&env.CARD_LOOKUP_LIMIT&&!(await env.CARD_LOOKUP_LIMIT.limit({key:id+':'+ip})).success)
+   return fail('查询过于频繁，请稍后再试。',429);
+ // Reserve a try on the same record for both identifiers. Capture the code
+ // here so a released/reassigned number can never redirect a pending request.
  const now=Math.floor(Date.now()/1000);
  const card=await sql(`UPDATE cards SET
    attempts=CASE WHEN reset_at<=? THEN 1 ELSE attempts+1 END,
    reset_at=CASE WHEN reset_at<=? THEN ? ELSE reset_at END
-   WHERE creator_id=? AND code=? AND (reset_at<=? OR attempts<5)
-   RETURNING status,verifier,salt`).bind(now,now,now+900,id,code,now).first();
- if(!card)return fail('暂时无法查询，请检查卡片或 15 分钟后再试。',429);
- if(!await verifyPin(env,code,card.salt,pin,card.verifier))return fail('查询密码不正确。',403);
+   WHERE creator_id=? AND ${byNumber?'number':'code'}=? AND (reset_at<=? OR attempts<5)
+   RETURNING code,status,verifier,salt`).bind(now,now,now+900,id,byNumber?short:barcode,now).first();
+ if(!card)return fail(byNumber?'请核对编号或 15 分钟后再试。若编号已释放，请用原申请码查结果。':'暂时无法查询，请检查卡片或 15 分钟后再试。',429);
+ const {code}=card;
+ if(!await verifyPin(env,code,card.salt,pin,card.verifier))return fail(byNumber?'身份卡编号或查询密码不正确。':'查询密码不正确。',403);
  await sql('UPDATE cards SET attempts=0,reset_at=0 WHERE creator_id=? AND code=?').bind(id,code).run();
- if(!['active','left'].includes(card.status))return fail('请等待创作者核验粉丝身份。',403);
+ if(!['active','left'].includes(card.status)){
+   if(numberRoute||(byNumber&&path==='/api/statement'))return reply({status:'pending'});
+   return fail('请等待创作者核验粉丝身份。',403);
+ }
+ if(numberRoute)return ledger.publicCard(code,true);
+ if(byNumber&&path==='/api/statement')return ledger.privateCard(code,undefined,true);
  if(path==='/api/proofs'||path==='/api/proof-history')return ledger.proofs.member(code,path==='/api/proofs'?body:null);
  if(prize)return ledger.draws.member(path.slice(5),code,body,ledger.privateCard);
  if(path==='/api/withdraw')return ledger.withdraw(code,body.year);

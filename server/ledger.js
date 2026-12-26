@@ -50,7 +50,7 @@ export function createLedger(env){
    if(!saved)return fail('该账单已申请、正在转账或没有可提现金额，请重新查询。',409);
    return privateCard(code);
  }
- async function privateCard(code,reason){
+ async function privateCard(code,reason,issue=false){
    const m=await profile(code);
    if(!m||!['active','left'].includes(m.status))return fail('请等待创作者核验粉丝身份。',403);
    if(reason!==undefined){
@@ -69,7 +69,8 @@ export function createLedger(env){
     FROM payouts p JOIN periods b USING(creator_id,year) ${latestWithdrawal} WHERE p.creator_id=? AND p.code=? ORDER BY p.year DESC`,code);
    const recent=history[0];
    const waiver=await sql('SELECT state,comment FROM waivers WHERE creator_id=? AND code=? AND tier=? ORDER BY rowid DESC LIMIT 1',code,m.tierId).first();
-   return reply({wallet:await draws.wallet(code),tier:m.tier,contribution:m.contribution,year:recent?.year,amount:recent?money(BigInt(recent.amount)):'暂无结算',
+   return reply({...(issue?{card:{number:m.number,status:m.status,tier:m.tier,title:m.title,contribution:m.contribution,code}}:{}),
+     wallet:await draws.wallet(code),tier:m.tier,contribution:m.contribution,year:recent?.year,amount:recent?money(BigInt(recent.amount)):'暂无结算',
      audience:recent?.audience,budget:recent?money(BigInt(recent.pool)):'—',basis:recent?.basis||'—',
      portion:recent?.total&&(recent.seat_limit==null||recent.audience==='invited')?fmt(recent.units/10)+' / '+fmt(recent.total/10):'—',history,
      waiver,canApply:m.status==='active'&&m.promoted&&(!waiver||waiver.state==='returned')});
