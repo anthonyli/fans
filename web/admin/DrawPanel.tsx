@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {CalendarDays} from 'lucide-react'
-import {drawTime,weekSeconds,prizeLabels,drawPhase,firstWeek,sundayDraw,isCalendarRound} from '../shared/draw'
+import {drawTime,weekSeconds,prizeLabels,drawPhase,firstWeek,sundayDraw} from '../shared/draw'
 import {type Data,type Reload,call,num,yuan} from './model'
 import {useAction} from './Shared'
 
@@ -41,7 +41,7 @@ export function DrawPanel({data,reload,open}:{data:Data,reload:Reload,open:(code
    <span>每周 {weeklyRange(available)}<small>最后一期 {drawTime(draw_at+7*weekSeconds)} 开奖</small></span>
    <button className="primary" disabled={busy}><CalendarDays/>排定 8 周红包</button>
   </form>:<p>年度账单确认后入池。满 ¥0.80 即可排定 8 周，每周至少 10 个 1 分钱红包。</p>}
-  <small>{next&&!isCalendarRound(next)?'本轮沿用原排期。下一轮起，':''}周一至周六随时报名，周日 19:00 自动开奖。每人每周一次，随机抽 10 人。未发金额回池，新增金额留给下轮。</small>
+  <small>周一至周六随时报名，周日 19:00 自动开奖。每人每周一次，随机抽 10 人。未发金额回池，新增金额留给下轮。</small>
   {notice}
   {rounds.length>0&&<details><summary>排期与开奖明细 · 最近 {rounds.length} 场</summary>
    {[...pending,...rounds.filter(r=>r.drawn)].map(r=><div className="line" key={r.starts}>

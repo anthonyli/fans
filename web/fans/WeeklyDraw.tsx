@@ -1,7 +1,7 @@
 import {useEffect,useState,type FormEventHandler,type ReactNode} from 'react'
 import {ArrowLeft,ArrowRight,Trophy,Gift,Check} from 'lucide-react'
 import {amount} from '../shared/Revenue'
-import {drawDate,drawDay,drawPhase,isCalendarRound,prizeLabels,type Overview,type Round,type Wallet} from '../shared/draw'
+import {drawDate,drawDay,drawPhase,prizeLabels,type Overview,type Round,type Wallet} from '../shared/draw'
 import {CardAccess,type Credentials} from './CardAccess'
 import './draw.css'
 
@@ -45,7 +45,6 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
  const {current:r,history}=data
  const last=history[0]
  const phase=r&&drawPhase(r,r.now)
- const calendar=showLast&&last?isCalendarRound(last):!r||isCalendarRound(r)
  const featured=showLast?last:r
  return <section className="weekly" aria-label="每周红包">
   {!compact&&<div aria-hidden="true" className="packet-seal"><span>福</span></div>}
@@ -62,7 +61,7 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
     <div><span>本期奖池</span><strong>{amount(r.budget)}</strong></div><span>{phaseLabels[phase]}</span>
    </div>
    <div className="draw-dates">
-    <div><span>报名</span><b>{calendar?drawDay(r.starts).slice(5)+' 周一 至 '+drawDay(r.closes-1).slice(5)+' 周六':drawDate(r.starts)+' 起 10 分钟'}</b></div>
+    <div><span>报名</span><b>周一至周六 · {drawDay(r.starts).slice(5).replace('-','/')}–{drawDay(r.closes-1).slice(5).replace('-','/')}</b></div>
     <div><span>开奖</span><b>{drawDate(r.draw_at)}</b></div>
    </div>
    <small>北京时间 · {r.joined} 人已参加 · 10 个中奖名额</small>
@@ -80,7 +79,7 @@ function Board({data,compact,children,showLast}:{data:Overview,compact?:boolean,
    </div>)}
   </details>}
   <details><summary>拼手气规则</summary>
-   <p>{calendar?'每轮 8 期。周一零点起到周六结束前都能报名，周日 19:00 自动开奖（北京时间）。':'本轮沿用原排期，报名和开奖时间以上方显示为准。'}已核验且仍在关注的粉丝每周免费参加一次，报名先后不影响中奖机会。</p>
+   <p>每轮 8 期。周一零点起到周六结束前都能报名，周日 19:00 自动开奖（北京时间）。已核验且仍在关注的粉丝每周免费参加一次，报名先后不影响中奖机会。</p>
    <p>随机抽 10 人，每人一个随机金额红包。人数不足时每人一个，未发金额回池。金额最高者为「手气最佳」，并列时随机选一人，仅公布编号。</p>
    <p>中奖后红包自动到账，可在「我的收益」申请提现，或按 1 元兑换 1 贡献分。</p>
   </details>
@@ -128,7 +127,7 @@ function Participation({api,round,open,recentNumber,refresh}:{api:Api,round:Roun
   </div>
  return <>
    <h2>{open?'参加本期':closed?'查看第 '+round.week+' 期结果':'等待开奖'}</h2>
-   <p>{open?'每周免费参加一次，报名早晚不影响中奖机会。':closed?'输入身份卡编号和查询密码，看看你有没有中奖。':'本期报名已截止，'+drawDate(round.draw_at)+' 自动开奖。'}</p>
+   <p>{open?'周一到周六随时报名，每周一次，早晚机会相同。':closed?'输入身份卡编号和查询密码，看看你有没有中奖。':'本期报名已截止，'+drawDate(round.draw_at)+' 自动开奖。'}</p>
    <CardAccess action={open?'参加本期':closed?'查看我的结果':'查询报名状态'} initial={recentNumber} allowLong submit={submit}/>
   </>
 }

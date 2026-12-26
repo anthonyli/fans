@@ -5,6 +5,7 @@ import {readFileSync,writeFileSync,mkdirSync,readdirSync,unlinkSync} from 'node:
 import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {isCalendarRound,mondayOf,weekSeconds} from '../shared/draw-calendar.ts';
 process.umask(0o077);
 const args=process.argv.slice(2);
 const remote=args.includes('--remote');
@@ -47,11 +48,12 @@ function literal(v){
  if(typeof v!=='string')throw Error('备份字段类型错误');
  return "CAST(X'"+Buffer.from(v).toString('hex')+"' AS TEXT)";
 }
-function validate(data){
+function validate(data,upgradeCalendar=false){
  if(JSON.stringify(data.schema)!==JSON.stringify(migrations))throw Error('备份与迁移版本不同，请先在来源库升级。');
  const test=new DatabaseSync(':memory:');
  try{
-   for(const file of migrations)test.exec(readFileSync('migrations/'+file,'utf8'));
+   const schema=upgradeCalendar?migrations.slice(0,18):migrations;
+   for(const file of schema)test.exec(readFileSync('migrations/'+file,'utf8'));
    const sql=[];
    for(const table of allTables){
      const cols=test.prepare('PRAGMA table_info('+table+')').all().map(c=>c.name);
@@ -70,6 +72,17 @@ function validate(data){
          }
        }
      }
+   }
+   // Replay the same calendar migration on restored data. Importing an old
+   // backup into an already migrated empty DB must not revive minute windows.
+   if(upgradeCalendar){
+     test.exec('BEGIN');
+     test.exec(readFileSync('migrations/'+migrations[18],'utf8'));
+     test.exec('COMMIT');
+     for(const table of ['draw_rounds','draw_entries']){
+       data.tables[table]=test.prepare('SELECT * FROM '+table+' ORDER BY rowid').all().map(row=>({...row}));
+     }
+     return validate(data);
    }
    if(test.prepare('SELECT 1 FROM invitation_capacity WHERE issued>seats AND seats<1000').get())throw Error('邀请数量超过上限');
    if(test.prepare('PRAGMA foreign_key_check').get())throw Error('外键核对失败');
@@ -110,10 +123,14 @@ function validate(data){
    for(let i=0;i<rounds.length;i+=8){
      const series=rounds.slice(i,i+8);
      const total=series.reduce((n,r)=>n+r.budget,0);
-     if(series.length!==8||series.some((r,j)=>r.week!==j+1||r.starts!==series[0].starts+604800*j||
-       r.closes!==series[0].closes+604800*j||r.draw_at!==series[0].draw_at+604800*j||
+     // A series can straddle 0019: completed draws keep their original
+     // timestamps, remaining draws begin on the Monday of their own week.
+     const monday=mondayOf(series[0].starts);
+     if(series.length!==8||series.some((r,j)=>r.week!==j+1||
+       (isCalendarRound(r)?r.starts!==monday+weekSeconds*j:
+         (!r.drawn||r.starts!==series[0].starts+weekSeconds*j||(j>0&&isCalendarRound(series[j-1]))))||
        r.budget!==Math.floor(total/8)+Number(j<total%8))||
-       (i>0&&series[0].starts<rounds[i-1].starts+604800))throw Error('红包排期或预算不一致');
+       (i>0&&monday<=mondayOf(rounds[i-1].starts)))throw Error('红包排期或预算不一致');
    }
    if(test.prepare(`SELECT 1 FROM draw_summary r WHERE
      (drawn IS NULL AND paid!=0) OR (drawn IS NOT NULL AND (
@@ -169,7 +186,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0018_weekly_calendar.sql'&&version>=4&&version<=17&&
+   if(migrations.at(-1)==='0019_reschedule_draws.sql'&&version>=4&&version<=18&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -192,10 +209,10 @@ function main(){
      if(version<15)data.tables.revenue=data.tables.revenue.map(row=>({...row,dividend:1}));
      if(version<16)data.tables.withdrawals=[];
      if(version<17)for(const table of drawTables)data.tables[table]=[];
-     else data.tables.draw_rounds=data.tables.draw_rounds.map(r=>({...r,closes:r.starts+600,draw_at:r.starts+600}));
+     else if(version===17)data.tables.draw_rounds=data.tables.draw_rounds.map(r=>({...r,closes:r.starts+600,draw_at:r.starts+600}));
      data.schema=migrations;
    }
-   const sql=validate(data);
+   const sql=validate(data,version===17||version===18);
    if(action==='check')return summary(data);
    if(action==='verify')return verify(data);
    const target=getData();
