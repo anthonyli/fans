@@ -39,10 +39,17 @@ async function setup(t,through){
  const member=(action,body={})=>post(action,{code,pin,...body})
  const wallet=async()=> (await (await member('statement')).json()).wallet
  const budget={year:2026,income:9530,bps:10000}
- const {snapshot,reserve}=await (await admin('preview',budget)).json()
- assert.equal(reserve,9529)
- assert.equal((await panel()).available,0)
- assert.equal((await admin('finalize',{...budget,snapshot})).status,200)
+ const reserve=9529
+ if(through===18){
+   // This fixture represents a bill already locked by the previous Worker.
+   db.exec("INSERT INTO periods(creator_id,year,income,bps,pool,units,invite_units,reserve,seat_limit,snapshot) VALUES('personal',2026,9530,10000,9530,10,0,9529,30,'reserve-v3-2026')")
+   db.prepare("INSERT INTO payouts(creator_id,year,code,amount,units,basis,audience,base_amount,honor_amount,seat_amount) VALUES('personal',2026,?,1,10,'test','public',1,0,0)").run(code)
+ }else{
+   const plan=await (await admin('preview',budget)).json()
+   assert.equal(plan.reserve,reserve)
+   assert.equal((await panel()).available,0)
+   assert.equal((await admin('finalize',{...budget,snapshot:plan.snapshot})).status,200)
+ }
  const schedule=(extra={})=>admin('schedule-draw',{...dates(),available:reserve,...extra})
  function more(n){
    for(let i=2;i<=n;i++){
@@ -318,6 +325,7 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
  old.schema=schema.slice(0,16)
  for(const name of ['draw_rounds','draw_entries','prize_actions'])delete old.tables[name]
  const annual=old.tables.periods[0]
+ delete annual.auto_credit
  const line=old.tables.payouts[0]
  annual.snapshot=annual.snapshot.replace('reserve-v3','reserve-v2')
  annual.invite_units=line.units
@@ -336,9 +344,16 @@ test('旧账单沿用 40% 的校验并保留提现，恢复时拒绝超发、错
  await tick()
  const current=backup()
  check(current,true)
+ const wrongCredit=structuredClone(current)
+ wrongCredit.tables.periods[0].auto_credit=1
+ check(wrongCredit,false)
+ const wrongFunding=structuredClone(current)
+ wrongFunding.tables.draw_rounds[0].funding++
+ check(wrongFunding,false)
  const legacy=structuredClone(current)
  legacy.schema=schema.slice(0,17)
- legacy.tables.draw_rounds.forEach(r=>{delete r.closes;delete r.draw_at})
+ legacy.tables.periods.forEach(p=>{delete p.auto_credit})
+ legacy.tables.draw_rounds.forEach(r=>{delete r.closes;delete r.draw_at;delete r.funding})
  legacy.tables.draw_entries.forEach(e=>{delete e.legacy_joined})
  assert.match(check(legacy,true),/draw_entries=10/)
  const late=structuredClone(current)
@@ -402,6 +417,7 @@ function legacySeries(db,first){
 function reschedule(db){
  db.exec('PRAGMA foreign_keys=ON; BEGIN')
  db.exec(readFileSync('migrations/0019_reschedule_draws.sql','utf8'))
+ db.exec(readFileSync('migrations/0020_automatic_pool.sql','utf8'))
  db.exec('COMMIT')
  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
 }
@@ -447,7 +463,7 @@ test('0019 不改已开奖的第一期，第二期周六的报名随未开奖场
  db.exec("UPDATE draw_rounds SET drawn=draw_at,draw_id='first',eligible=1 WHERE week=1")
  db.prepare(`INSERT INTO draw_entries(creator_id,starts,code,joined,amount,best)
    VALUES('personal',?,?,?,11,1),('personal',?,?,?,0,0)`).run(old,code,old+30,old+week,code,old+week+30)
- const first=()=>db.prepare('SELECT * FROM draw_rounds WHERE week=1').get()
+ const first=()=>db.prepare('SELECT * FROM draw_summary WHERE week=1').get()
  const before=first()
  at(old+week+60)
  reschedule(db)
@@ -483,11 +499,12 @@ test('0019 保留旧周日报名原始时间，转入同周后可正常获奖',a
 })
 
 test('0019 对已按周一至周六排好的新场次及报名不作修改',async t=>{
- const {db,at,schedule,member}=await setup(t,18)
+ const {db,at,member}=await setup(t,18)
  at(starts)
- assert.equal((await schedule()).status,200)
+ for(let i=0;i<8;i++)db.prepare("INSERT INTO draw_rounds(creator_id,starts,closes,draw_at,week,budget) VALUES('personal',?,?,?,?,?)")
+   .run(starts+i*week,closes+i*week,drawAt+i*week,i+1,i?1191:1192)
  assert.equal((await member('draw-join',{starts})).status,200)
- const rounds=()=>db.prepare('SELECT * FROM draw_rounds ORDER BY starts').all()
+ const rounds=()=>db.prepare('SELECT * FROM draw_summary ORDER BY starts').all()
  const before=rounds()
  reschedule(db)
  assert.deepEqual(rounds(),before)

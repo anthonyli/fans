@@ -50,7 +50,7 @@ function Editor({edit,close,saved,coffeeEnabled}:{edit:Edit,close:()=>void,saved
          pattern="[0-9]{1,9}([.][0-9]{1,2})?" title="请输入正数，最多九位整数、两位小数"/></label>
        <label>到账日期<input name="day" type="date" required defaultValue={row?.day||today} max={row?.refunded_on||today}/></label>
        <label className="dividend-option"><input type="checkbox" name="dividend" defaultChecked={row?.dividend??true}/>计入分红</label>
-       <small>取消勾选后仍会公开这笔收入，年度分红计算会排除它。</small>
+       <small>勾选后，净收入的 6% 自动进入公共奖池。取消勾选后只公开收入，不参与分红和入池。</small>
        <label>内部备注（选填）<input name="note" defaultValue={row?.note} maxLength={200} placeholder="仅后台可见"/></label>
        <small>保存后，所有人都能看到日期、来源和金额。{!row&&coffeeEnabled&&'Coffee 预约请在「咨询预约」里确认收款，避免重复记账。'}</small>
       </>}
@@ -77,7 +77,7 @@ export function Revenue({refresh,coffeeEnabled}:{refresh:number,coffeeEnabled:bo
      <div className="bar"><h1>公开账本</h1>
        <button className="primary" onClick={()=>open({mode:'create'})}><Plus/>记一笔收入</button>
      </div>
-     <p>所有收入都会公开。只有勾选的收入计入分红，退款按退款日扣减。　<a href="/#ledger" target="_blank" rel="noopener">查看公开页<ArrowUpRight/></a></p>
+     <p>所有收入都会公开。勾选「计入分红」的净收入按 6% 自动进入公共奖池，退款按退款日扣减。　<a href="/#ledger" target="_blank" rel="noopener">查看公开页<ArrowUpRight/></a></p>
    </div>
    {notice}
    {status}

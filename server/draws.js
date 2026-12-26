@@ -70,10 +70,11 @@ export function drawActions({env,sql,rows,reply,fail,text}){
    // Take the exact displayed balance once. New credits and unused packets
    // stay available for the next series, never enlarging later weeks here.
    const planned=await db.prepare(`WITH weeks(n) AS (VALUES(0),(1),(2),(3),(4),(5),(6),(7))
-     INSERT INTO draw_rounds(creator_id,starts,closes,draw_at,week,budget)
-     SELECT creator_id,?+n*604800,?+n*604800,?+n*604800,n+1,CAST(? AS INTEGER)/8+(n<?%8)
+     INSERT INTO draw_rounds(creator_id,starts,closes,draw_at,week,budget,funding)
+     SELECT creator_id,?+n*604800,?+n*604800,?+n*604800,n+1,CAST(? AS INTEGER)/8+(n<?%8),
+       CASE WHEN n=0 THEN credited END
      FROM draw_pool CROSS JOIN weeks
-     WHERE creator_id=? AND credited-reserved-paid=? AND reserved=0
+     WHERE creator_id=? AND available=? AND reserved=0
        AND unixepoch()<? AND ?<=unixepoch()+31536000
        AND NOT EXISTS(SELECT 1 FROM draw_rounds WHERE creator_id=? AND starts>?)
      RETURNING starts`).bind(starts,closes,draw_at,available,available,id,available,closes,draw_at,id,starts-weekSeconds).first();
@@ -95,7 +96,7 @@ export function drawActions({env,sql,rows,reply,fail,text}){
  async function panel(){
    await closeDraws(env);
    const [pool,rounds,actions,prizes]=await Promise.all([
-     sql('SELECT credited,reserved,paid,credited-reserved-paid AS available,unixepoch() AS now FROM draw_pool WHERE creator_id=?').first(),
+     sql('SELECT credited,annual,automatic,reserved,paid,available,shortfall,unixepoch() AS now FROM draw_pool WHERE creator_id=?').first(),
      rows('SELECT starts,closes,draw_at,week,budget,drawn,eligible,joined,paid,winners,best FROM draw_summary WHERE creator_id=? ORDER BY starts DESC LIMIT 16'),
      rows(`SELECT code,amount,state,created,sent_at,comment FROM prize_actions WHERE creator_id=?
        AND state IN ('sent','returned','converted') ORDER BY id DESC LIMIT 50`),

@@ -10,7 +10,7 @@ export type Wallet={balance:number,version:number,actions:PrizeAction[],packets:
 export type Round=Schedule&{week:number,budget:number,joined:number}
 export type Overview={current:(Round&{now:number})|null,history:{starts:number,draw_at:number,week:number,winners:number,best:number|null}[]}
 export type DrawPanel={
- credited:number,reserved:number,paid:number,available:number,now:number,
+ annual:number,automatic:number,credited:number,reserved:number,paid:number,available:number,shortfall:number,now:number,
  rounds:(Round&{drawn:number|null,eligible:number|null,paid:number,winners:number,best:number|null,prizes:{code:string,amount:number,best:number}[]})[],
  actions:(PrizeAction&{code:string})[]
 }

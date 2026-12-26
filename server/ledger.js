@@ -81,7 +81,9 @@ export function createLedger(env){
        income>1000000000000||!Number.isInteger(bps)||bps<1||bps>10000)return fail('检查年度、净收益和回馈比例。');
    if(await sql('SELECT year FROM periods WHERE creator_id=? AND year=?',year).first())return fail('该年度已结算，不能重复生成账单。',409);
    const version=await revision();
-   if(body.fromLedger===true&&(await revenue.dividendTotal(year).first()).cents!==income)
+   const ledger=await sql('SELECT income,auto_credit FROM draw_ledger_years WHERE creator_id=? AND year=?',year).first();
+   const ledgerIncome=ledger?.income??0,autoCredit=ledger?.auto_credit??0;
+   if(body.fromLedger===true&&ledgerIncome!==income)
      return fail('计入分红的金额已变化，请刷新账本后重新预览。',409);
    const members=await rows('SELECT '+columns+' FROM cards c WHERE c.creator_id=? ORDER BY c.number');
    if(members.some(m=>m.status==='review'))return fail('还有待复核的关注状态，请先处理。');
@@ -97,13 +99,17 @@ export function createLedger(env){
    const lines=eligible.map((m,i)=>({number:m.number,code:m.code,audience:profiles[i].audience,
      amount:Number(amounts[i]),units:profiles[i].units,basis:profiles[i].origin,
      base:Number(parts[i].base),honor:Number(parts[i].honor),seat:Number(parts[i].seat)}));
-   const snapshot=['reserve-v3',year,income,bps,seats,version].join('-');
-   if(!commit)return reply({snapshot,pool:Number(pool),seats,summary,publicShare:Number(publicShare),reserve:Number(reserve),lines});
-   if(body.snapshot!==snapshot)return fail('名单、名额或规则已变化，请重新预览。',409);
-   // One annual row is both the immutable snapshot and the unique reserve credit.
-   const saves=[sql(`INSERT INTO periods(creator_id,year,income,bps,pool,units,invite_units,reserve,seat_limit,snapshot)
-     VALUES(?,?,?,?,?,?,?,?,?,(SELECT ? FROM creators WHERE id=? AND revision=?))`,
-     year,income,bps,Number(pool),total,honorUnits,Number(reserve),seats,snapshot,id,version)];
+   const reserveDelta=Number(reserve)-autoCredit;
+   const snapshot=['reserve-v3',year,income,bps,seats,version,'ledger',ledgerIncome].join('-');
+   if(!commit)return reply({snapshot,pool:Number(pool),seats,summary,publicShare:Number(publicShare),reserve:Number(reserve),autoCredit,reserveDelta,lines});
+   if(body.snapshot!==snapshot)return fail('账本、名单、名额或规则已变化，请重新预览。',409);
+   if(reserveDelta<0)return fail('本年入池额低于已自动入池的金额，请核对净收益和回馈比例。',409);
+   // Recheck the live ledger inside the write as well. Only the difference
+   // between reserve and the already credited amount increases the pool.
+   const saves=[sql(`INSERT INTO periods(creator_id,year,income,bps,pool,units,invite_units,reserve,seat_limit,auto_credit,snapshot)
+     VALUES(?,?,?,?,?,?,?,?,?,?,(SELECT ? FROM creators WHERE id=? AND revision=?
+       AND coalesce((SELECT income FROM draw_ledger_years WHERE creator_id=? AND year=?),0)=?))`,
+     year,income,bps,Number(pool),total,honorUnits,Number(reserve),seats,autoCredit,snapshot,id,version,id,year,ledgerIncome)];
    for(let i=0;i<lines.length;i+=50){
      saves.push(sql(`INSERT INTO payouts(creator_id,year,code,amount,units,basis,audience,base_amount,honor_amount,seat_amount)
        SELECT ?,?,value->>'code',value->>'amount',value->>'units',value->>'basis',value->>'audience',

@@ -48,11 +48,11 @@ function literal(v){
  if(typeof v!=='string')throw Error('备份字段类型错误');
  return "CAST(X'"+Buffer.from(v).toString('hex')+"' AS TEXT)";
 }
-function validate(data,upgradeCalendar=false){
+function validate(data,fromVersion=migrations.length){
  if(JSON.stringify(data.schema)!==JSON.stringify(migrations))throw Error('备份与迁移版本不同，请先在来源库升级。');
  const test=new DatabaseSync(':memory:');
  try{
-   const schema=upgradeCalendar?migrations.slice(0,18):migrations;
+   const schema=migrations.slice(0,fromVersion);
    for(const file of schema)test.exec(readFileSync('migrations/'+file,'utf8'));
    const sql=[];
    for(const table of allTables){
@@ -73,13 +73,14 @@ function validate(data,upgradeCalendar=false){
        }
      }
    }
-   // Replay the same calendar migration on restored data. Importing an old
-   // backup into an already migrated empty DB must not revive minute windows.
-   if(upgradeCalendar){
+   // Apply data migrations to the actual backed up rows. Running them on
+   // an empty database would lose both the schedule and the ledger baseline.
+   if(fromVersion<migrations.length){
+     if(test.prepare('SELECT 1 FROM draw_pool WHERE paid+reserved>credited').get())throw Error('公共奖池超支');
      test.exec('BEGIN');
-     test.exec(readFileSync('migrations/'+migrations[18],'utf8'));
+     for(const file of migrations.slice(fromVersion))test.exec(readFileSync('migrations/'+file,'utf8'));
      test.exec('COMMIT');
-     for(const table of ['draw_rounds','draw_entries']){
+     for(const table of ['periods','draw_rounds','draw_entries']){
        data.tables[table]=test.prepare('SELECT * FROM '+table+' ORDER BY rowid').all().map(row=>({...row}));
      }
      return validate(data);
@@ -118,11 +119,22 @@ function validate(data,upgradeCalendar=false){
      OR sum(b.honor_amount) IS NOT CASE WHEN p.invite_units>0 THEN p.pool*(CASE WHEN p.snapshot LIKE 'reserve-v3-%' THEN 30 ELSE 40 END)/100 ELSE 0 END
      OR sum(CASE WHEN b.audience='public' OR b.units=0 THEN b.honor_amount ELSE 0 END)>0`).get();
    if(badReserve)throw Error('公共奖池与个人分红明细核对失败 '+badReserve.year);
-   if(test.prepare('SELECT 1 FROM draw_pool WHERE paid+reserved>credited').get())throw Error('公共奖池超支');
-   const rounds=test.prepare('SELECT * FROM draw_summary ORDER BY starts').all();
+   for(const p of data.tables.periods){
+     // New bills record the ledger total seen at confirmation, which may
+     // differ from both the manual settlement amount and today's receipts.
+     const match=/-ledger-(-?\d+)$/.exec(p.snapshot);
+     if(match&&(p.auto_credit!==Number(BigInt(match[1])*6n/100n)||p.auto_credit>p.reserve))
+       throw Error('公共奖池已入池金额核对失败 '+p.year);
+   }
+   // Validate a promise against the funds present when scheduled, even if
+   // later refunds temporarily exceed the uncommitted balance.
+   const rounds=test.prepare('SELECT s.*,r.funding FROM draw_summary s JOIN draw_rounds r USING(creator_id,starts) ORDER BY s.starts').all();
+   let paidBefore=0;
    for(let i=0;i<rounds.length;i+=8){
      const series=rounds.slice(i,i+8);
      const total=series.reduce((n,r)=>n+r.budget,0);
+     if(series[0].funding!==paidBefore+total)throw Error('公共奖池排期资金不一致');
+     paidBefore+=series.reduce((n,r)=>n+r.paid,0);
      // A series can straddle 0019: completed draws keep their original
      // timestamps, remaining draws begin on the Monday of their own week.
      const monday=mondayOf(series[0].starts);
@@ -186,7 +198,7 @@ function main(){
    const data=JSON.parse(readFileSync(file,'utf8'));
    // Upgrade only recognized schema prefixes, leaving the backup itself intact.
    const version=data.schema?.length;
-   if(migrations.at(-1)==='0019_reschedule_draws.sql'&&version>=4&&version<=18&&
+   if(migrations.at(-1)==='0020_automatic_pool.sql'&&version>=4&&version<=19&&
       JSON.stringify(data.schema)===JSON.stringify(migrations.slice(0,version))){
      if(version<6)data.tables.invitations=data.tables.invitations.map(row=>({...row,kind:'legacy',initial:0,title:''}));
      if(version<7)data.tables.periods=data.tables.periods.map(row=>({...row,invite_bps:null,invite_pool:null,invite_units:null}));
@@ -212,7 +224,7 @@ function main(){
      else if(version===17)data.tables.draw_rounds=data.tables.draw_rounds.map(r=>({...r,closes:r.starts+600,draw_at:r.starts+600}));
      data.schema=migrations;
    }
-   const sql=validate(data,version===17||version===18);
+   const sql=validate(data,Math.max(18,version));
    if(action==='check')return summary(data);
    if(action==='verify')return verify(data);
    const target=getData();

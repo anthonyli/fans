@@ -1,4 +1,3 @@
-import {DrawPanel,weeklyRange} from './DrawPanel'
 import {Withdrawals} from './Withdrawals'
 import {payoutLabel,type PayoutStatus} from '../shared/payout'
 import {useState,useEffect} from 'react'
@@ -9,12 +8,12 @@ import {Empty,useAction} from './Shared'
 import {type Audience,groupNames,shares} from '../shared/groups'
 const poolLabels={base:'基础',honor:'荣誉',seat:'受邀专享'}
 type Plan={summary:Array<{key:keyof typeof poolLabels,count:number,amount:number,held:number}>,seats:number,reserve:number,publicShare:number,
- year:number,income:number,fromLedger:boolean,bps:number,snapshot:string,pool:number,
+ year:number,income:number,fromLedger:boolean,bps:number,snapshot:string,pool:number,autoCredit:number,reserveDelta:number,
  lines:Array<{number:number,basis:string,base:number,honor:number,seat:number,amount:number}>}
 const names={due:'待联系',contacted:'已联系',sent:'已转账',confirmed:'已确认'}
 const next={due:'contacted',contacted:'sent',sent:'confirmed',confirmed:null} as const
 type Bill=PayoutStatus&{base_amount:number|null,honor_amount:number|null,seat_amount:number|null,audience:Audience|null,code:string,sent_at:string|null}
-export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>void,reload:Reload}){
+export function Settlement({data,open,reload,toPool}:{data:Data,open:(code:string)=>void,reload:Reload,toPool:()=>void}){
  const [plan,set]=useState<Plan>(),[year,pick]=useState(data.years[0]?.year),[rows,list]=useState<Bill[]>([])
  const {run,busy,notice}=useAction()
  const [draftYear,setYear]=useState(()=>beijingDate().slice(0,4))
@@ -32,6 +31,8 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
    return ()=>{active=false}
  },[draftYear,validYear,data,revision])
  const saved=data.years.find(y=>y.year===year)
+ const base=plan?.summary.find(g=>g.key==='base')
+ const baseBudget=base&&base.amount+base.held
  const members=new Map(data.members.map(m=>[m.code,m]))
  useEffect(()=>{
    let stale=false
@@ -40,15 +41,17 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
    return ()=>{stale=true}
  },[year,data])
  function finalize(){
-  if(!plan||!confirm('确认锁定 '+plan.year+' 年账单？应发 '+yuan(plan.pool-plan.reserve)+'，公共奖池新增 '+yuan(plan.reserve)+'。确认后金额不可更改，不会自动转账。'))return
+  if(!plan||plan.reserveDelta<0||!confirm('确认锁定 '+plan.year+' 年账单？应发 '+yuan(plan.pool-plan.reserve)+'。本年已自动入池 '+yuan(plan.autoCredit)+'，本次补入 '+yuan(plan.reserveDelta)+'。确认后金额不可更改，不会自动转账。'))return
   const {year,snapshot,bps,income,fromLedger}=plan
   set(undefined)
   run(async()=>{await call('finalize',{year,snapshot,bps,income,fromLedger});await reload();pick(year)},'年度账单已锁定')
  }
  return <>
-  <div className="title"><h1>年度结算</h1><p>基础 {shares.base}% 按 1,000 席，荣誉 {shares.honor}% 按权重，专享 {shares.seat}% 按 {data.capacity.seats} 个受邀名额。其余 {shares.public}% 和全部结余进入公共奖池。</p></div>
+  <div className="title">
+   <div className="bar"><h1>年度结算</h1><button className="secondary" onClick={toPool}>公共奖池<ArrowRight/></button></div>
+   <p>基础 {shares.base}% 按 1,000 席，荣誉 {shares.honor}% 按权重，专享 {shares.seat}% 按 {data.capacity.seats} 个受邀名额。其余 {shares.public}% 和结余进入公共奖池，已自动入池的金额不重复计算。</p>
+  </div>
   <Withdrawals data={data} open={open} reload={reload}/>
-  <DrawPanel data={data} open={open} reload={reload}/>
   <section className="ledger budget"><h2>新建年度账单</h2>
    <form onInput={()=>set(undefined)} onSubmit={e=>{
     e.preventDefault()
@@ -82,18 +85,24 @@ export function Settlement({data,open,reload}:{data:Data,open:(code:string)=>voi
      <b>{yuan(plan.publicShare)}</b>
      <small>另加结余及尾差 {yuan(plan.reserve-plan.publicShare)}</small>
     </section></div>
-    <div className="reserve-line"><span>本年应发 {yuan(plan.pool-plan.reserve)}</span><b>预计入池合计 {yuan(plan.reserve)}</b></div>
-    <p>仅按本年入池金额分 8 周，每周{plan.reserve>=80?'约 '+weeklyRange(plan.reserve):'预算不足 ¥0.10'}。确认账单后可在公共奖池排期。</p>
+    {baseBudget!==undefined&&baseBudget<1000&&<p className="warning">基础池 {yuan(baseBudget)} 固定按 1,000 席分，每席 {baseBudget/1000} 分，不足 1 分，本次基础分红为 0。凝气普通卡只参与基础分红。</p>}
+    <div className="reserve-line">
+     <span>本年应发 {yuan(plan.pool-plan.reserve)}</span>
+     <span>本年应入池 {yuan(plan.reserve)}</span>
+     <span>已自动入池 {yuan(plan.autoCredit)}</span>
+     {plan.reserveDelta>=0&&<b>本次补入 {yuan(plan.reserveDelta)}</b>}
+    </div>
+    {plan.reserveDelta<0&&<p role="alert" className="alert">已自动入池的金额比本年应入池多 {yuan(-plan.reserveDelta)}。已入池资金将保留，请核对分红收入或回馈比例后重新预览。</p>}
     <div className="scroll distribution-lines">{plan.lines.map(l=><div className="line" key={l.number}>
       <strong>{num(l.number)}<small>{l.basis}</small></strong><span>基础 {yuan(l.base)}</span><span>荣誉 {yuan(l.honor)}</span>
       <span>专享 {yuan(l.seat)}</span><b>{yuan(l.amount)}</b>
     </div>)}</div>
-    <button className="primary" disabled={busy} onClick={finalize}>确认年度结算</button>
+    <button className="primary" disabled={busy||plan.reserveDelta<0} onClick={finalize}>确认年度结算</button>
    </>}
   </section>
   <section className="budget"><div className="bar"><h2>转账登记</h2>
    {!!year&&<select aria-label="账单年度" disabled={busy} value={year} onChange={e=>pick(+e.target.value)}>{data.years.map(y=><option key={y.year} value={y.year}>{y.year} 年 · {yuan(y.pool)}</option>)}</select>}</div>
-   {saved&&saved.reserve!==null&&<p>本年应发 {yuan(saved.pool-saved.reserve)}　已入奖池 {yuan(saved.reserve)}</p>}
+   {saved&&saved.reserve!==null&&<p>本年应发 {yuan(saved.pool-saved.reserve)}　入池合计 {yuan(saved.reserve)}（含自动入池）</p>}
    {saved&&saved.invite_pool!==null&&<p>邀请与晋升组 {yuan(saved.invite_pool)}　普通粉丝组 {yuan(saved.pool-saved.invite_pool)}</p>}
    <p>已有提现申请的账单在上方处理。未申请的账单仍可主动联系并登记转账。</p>
    {!year?<Empty title="还没有已结算的账单"/>:rows.map(b=>{
